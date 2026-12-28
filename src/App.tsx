@@ -24,8 +24,12 @@ import {
   isAbortError,
   storeAccessCode,
 } from './lib/api';
-import { MicRecorder, RecorderError, type RecordingResult } from './lib/recorder';
 import { SpeechPlayer } from './lib/player';
+import {
+  isSpeechRecognitionSupported,
+  SpeechError,
+  SpeechRecognizer,
+} from './lib/speech';
 import { splitForSpeech } from './lib/text';
 import type {
   ConversationMessage,
@@ -59,27 +63,13 @@ function formatSeconds(ms: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-function LevelBars({ level }: { level: number }) {
-  const multipliers = [0.42, 0.72, 1, 0.78, 0.5];
-  return (
-    <span className="level-bars">
-      {multipliers.map((multiplier, index) => (
-        <span
-          key={index}
-          style={{ height: `${7 + Math.round(level * 25 * multiplier)}px` }}
-        />
-      ))}
-    </span>
-  );
-}
-
 export default function App() {
   const [language, setLanguage] = useState<Language>(detectLanguage);
   const [phase, setPhase] = useState<Phase>('idle');
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
   const [errorCode, setErrorCode] = useState<string | null>(null);
-  const [level, setLevel] = useState(0);
   const [caption, setCaption] = useState('');
+  const [browserSttSupported] = useState(isSpeechRecognitionSupported);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthOffline, setHealthOffline] = useState(false);
@@ -101,7 +91,7 @@ export default function App() {
   const pressingRef = useRef(false);
   const finishingRef = useRef(false);
   const turnAbortRef = useRef<AbortController | null>(null);
-  const recorderRef = useRef<MicRecorder | null>(null);
+  const recognizerRef = useRef<SpeechRecognizer | null>(null);
   const playerRef = useRef<SpeechPlayer | null>(null);
   const startedAtRef = useRef(0);
   const endPressRef = useRef<() => void>(() => undefined);
@@ -153,7 +143,7 @@ export default function App() {
   const handleFailure = (error: unknown) => {
     let code = 'generic';
 
-    if (error instanceof RecorderError) {
+    if (error instanceof SpeechError) {
       code = error.code;
     } else if (error instanceof ApiError) {
       code = error.code;
@@ -173,8 +163,10 @@ export default function App() {
       setSettingsOpen(true);
     }
 
+    recognizerRef.current?.cancel();
     pressingRef.current = false;
-    setLevel(0);
+    finishingRef.current = false;
+    setCaption('');
     setErrorCode(code);
     updatePhase('error');
   };
@@ -206,19 +198,19 @@ export default function App() {
     }
   }
 
-  async function startRecordingInternal(): Promise<void> {
-    const recorder = recorderRef.current;
-    if (!recorder) {
+  async function startListeningInternal(): Promise<void> {
+    const recognizer = recognizerRef.current;
+    if (!recognizer) {
       pressingRef.current = false;
       updatePhase('idle');
       return;
     }
 
     try {
-      await recorder.start();
+      await recognizer.start(languageRef.current);
 
       if (!pressingRef.current) {
-        await recorder.cancel();
+        recognizer.cancel();
         if (phaseRef.current === 'requesting_mic') {
           updatePhase('idle');
         }
@@ -227,32 +219,37 @@ export default function App() {
 
       startedAtRef.current = Date.now();
       setElapsedMs(0);
-      setLevel(0);
       updatePhase('recording');
     } catch (error) {
+      if (!pressingRef.current) {
+        if (phaseRef.current === 'requesting_mic') {
+          updatePhase('idle');
+        }
+        return;
+      }
       pressingRef.current = false;
       handleFailure(error);
     }
   }
 
-  async function finishRecordingInternal(): Promise<void> {
+  async function finishListeningInternal(): Promise<void> {
     if (finishingRef.current) return;
-    const recorder = recorderRef.current;
-    if (!recorder) return;
+    const recognizer = recognizerRef.current;
+    if (!recognizer) return;
 
     finishingRef.current = true;
     updatePhase('transcribing');
 
-    let recording: RecordingResult;
+    let transcript: string;
     try {
-      recording = await recorder.stop();
+      transcript = await recognizer.stop();
     } catch (error) {
       finishingRef.current = false;
       handleFailure(error);
       return;
     }
     finishingRef.current = false;
-    setLevel(0);
+    setCaption('');
 
     const languageAtStart = languageRef.current;
     const abort = new AbortController();
@@ -260,18 +257,6 @@ export default function App() {
     turnAbortRef.current = abort;
 
     try {
-      const { text } = await api.transcribe(
-        recording.wav,
-        languageAtStart,
-        abort.signal,
-      );
-      if (abort.signal.aborted) return;
-
-      const transcript = text.trim();
-      if (!transcript) {
-        throw new ApiError('no_speech', 422);
-      }
-
       appendMessage('user', transcript);
       updatePhase('thinking');
 
@@ -338,20 +323,28 @@ export default function App() {
       // Web Audio will be created again when there is something to play.
     }
 
-    if (!recorderRef.current) {
-      recorderRef.current = new MicRecorder({
-        onLevel: (value) => setLevel(value),
+    if (!recognizerRef.current) {
+      recognizerRef.current = new SpeechRecognizer({
+        onInterim: (text) => {
+          if (phaseRef.current === 'recording') setCaption(text);
+        },
         onAutoStop: () => {
           if (phaseRef.current === 'recording' && pressingRef.current) {
             pressingRef.current = false;
-            void finishRecordingInternal();
+            void finishListeningInternal();
+          }
+        },
+        onError: (error) => {
+          if (phaseRef.current === 'recording') {
+            pressingRef.current = false;
+            handleFailure(error);
           }
         },
       });
     }
 
     updatePhase('requesting_mic');
-    void startRecordingInternal();
+    void startListeningInternal();
   }
 
   function handlePressEnd() {
@@ -359,7 +352,7 @@ export default function App() {
     pressingRef.current = false;
 
     if (phaseRef.current === 'recording') {
-      void finishRecordingInternal();
+      void finishListeningInternal();
     }
   }
 
@@ -368,9 +361,10 @@ export default function App() {
     turnAbortRef.current = null;
     abort?.abort();
     playerRef.current?.stop();
+    recognizerRef.current?.cancel();
     pressingRef.current = false;
+    finishingRef.current = false;
     setCaption('');
-    setLevel(0);
     updatePhase('idle');
   }
 
@@ -587,7 +581,7 @@ export default function App() {
       turnAbortRef.current?.abort();
       accessCheckAbortRef.current?.abort();
       playerRef.current?.dispose();
-      void recorderRef.current?.cancel();
+      recognizerRef.current?.cancel();
     };
   }, []);
 
@@ -655,13 +649,13 @@ export default function App() {
     ? [
         ...health.access.missing,
         ...health.openai.missing,
-        ...health.azure.missing,
         ...health.tts.missing,
       ]
     : [];
   const showSetup = health !== null && missingConfig.length > 0;
   const showOffline = healthOffline && health === null;
-  const needsAttention = showSetup || showOffline || accessLocked;
+  const needsAttention =
+    showSetup || showOffline || accessLocked || !browserSttSupported;
   const stageCaption =
     caption ||
     (accessLocked
@@ -764,8 +758,6 @@ export default function App() {
               <span className="ptt-icon" aria-hidden="true">
                 {waiting ? (
                   <span className="button-spinner" />
-                ) : isRecording ? (
-                  <LevelBars level={level} />
                 ) : (
                   <MicIcon size={30} />
                 )}
@@ -983,18 +975,18 @@ export default function App() {
                     </div>
                     <div className="service-row">
                       <span
-                        className={`service-dot ${health.azure.configured ? 'is-ok' : 'is-missing'}`}
+                        className={`service-dot ${browserSttSupported ? 'is-ok' : 'is-missing'}`}
                         aria-hidden="true"
                       />
                       <span className="service-name">
-                        {copy.settings.azureLabel}
+                        {copy.settings.sttLabel}
                       </span>
                       <span
-                        className={`service-state ${health.azure.configured ? 'is-ok' : 'is-missing'}`}
+                        className={`service-state ${browserSttSupported ? 'is-ok' : 'is-missing'}`}
                       >
-                        {health.azure.configured
+                        {browserSttSupported
                           ? copy.settings.readyLabel
-                          : copy.settings.missingServiceLabel}
+                          : copy.settings.unavailableLabel}
                       </span>
                     </div>
                     <div className="service-row">
@@ -1036,7 +1028,14 @@ export default function App() {
                   </div>
                 ) : null}
 
-                {health && missingConfig.length === 0 ? (
+                {!browserSttSupported ? (
+                  <div className="setup-note" role="note">
+                    <strong>{copy.settings.sttUnsupportedTitle}</strong>
+                    <p>{copy.settings.sttUnsupportedBody}</p>
+                  </div>
+                ) : null}
+
+                {health && missingConfig.length === 0 && browserSttSupported ? (
                   <p className="settings-ok">{copy.settings.allReadyLabel}</p>
                 ) : null}
 

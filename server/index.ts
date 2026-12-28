@@ -7,7 +7,6 @@ import express, {
   type Request,
   type Response,
 } from 'express';
-import { recognizeSpeech } from './azure.js';
 import { synthesizeSpeech } from './tts.js';
 import type { Language } from './config.js';
 import {
@@ -85,11 +84,6 @@ function normalizeHistory(value: unknown): ChatTurn[] {
   return turns;
 }
 
-function getHeader(req: Request, name: string): string | undefined {
-  const value = req.headers[name.toLowerCase()];
-  return Array.isArray(value) ? value[0] : value;
-}
-
 // Health and setup status are public. Every route that can spend credits
 // is rate-limited first, then requires the shared access code.
 app.get('/api/health', (_req: Request, res: Response) => {
@@ -101,32 +95,6 @@ app.get('/api/access', rateLimit, requireAccess, (_req: Request, res: Response) 
   res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true });
 });
-
-app.post(
-  '/api/transcribe',
-  rateLimit,
-  requireAccess,
-  express.raw({
-    type: ['audio/wav', 'audio/x-wav', 'application/octet-stream'],
-    limit: '8mb',
-  }),
-  async (req: Request, res: Response) => {
-    const language = parseLanguage(getHeader(req, 'x-axi-language'));
-    const audio = Buffer.isBuffer(req.body) ? req.body : null;
-
-    if (
-      !audio ||
-      audio.byteLength < 200 ||
-      audio.subarray(0, 4).toString('ascii') !== 'RIFF' ||
-      audio.subarray(8, 12).toString('ascii') !== 'WAVE'
-    ) {
-      throw new AppError(400, 'invalid_audio');
-    }
-
-    const text = await recognizeSpeech(audio, language);
-    res.json({ text });
-  },
-);
 
 app.post(
   '/api/chat',
@@ -243,7 +211,7 @@ httpServer.listen(port, '0.0.0.0', () => {
   console.log(
     accessConfigured
       ? '[axi] access check: on (shared access code required)'
-      : '[axi] access check: blocked (set AXI_ACCESS_CODE to enable voice and chat)',
+      : '[axi] access check: blocked (set AXI_ACCESS_CODE to enable chat and speech output)',
   );
   console.log(
     `[axi] rate limit: ${rateLimitSettings.max} requests per ${rateLimitSettings.windowSeconds}s per IP`,

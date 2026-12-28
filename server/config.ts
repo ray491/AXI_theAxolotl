@@ -30,8 +30,6 @@ export function getConfig(env: RuntimeEnv) {
     'https://api.openai.com/v1';
   const openaiModel = clean(env.OPENAI_MODEL) || 'gpt-4o-mini';
 
-  const azureKey = clean(env.AZURE_SPEECH_KEY);
-  const azureRegion = clean(env.AZURE_SPEECH_REGION).toLowerCase();
   // Edge TTS is free and needs no key. These are its German and Dutch voices.
   const ttsVoiceDe = clean(env.EDGE_VOICE_DE) || 'de-DE-TanjaNeural';
   const ttsVoiceNl = clean(env.EDGE_VOICE_NL) || 'nl-NL-FennaNeural';
@@ -45,10 +43,6 @@ export function getConfig(env: RuntimeEnv) {
       baseUrl: openaiBaseUrl,
       model: openaiModel,
     },
-    azure: {
-      key: azureKey,
-      region: azureRegion,
-    },
     tts: {
       provider: 'edge' as const,
       voiceDe: ttsVoiceDe,
@@ -61,16 +55,12 @@ export function getConfigStatus(env: RuntimeEnv) {
   const config = getConfig(env);
   const accessMissing = config.access.code ? [] : ['AXI_ACCESS_CODE'];
   const openaiMissing: string[] = [];
-  const azureMissing: string[] = [];
 
   if (!config.openai.apiKey) openaiMissing.push('OPENAI_API_KEY');
-  if (!config.azure.key) azureMissing.push('AZURE_SPEECH_KEY');
-  if (!config.azure.region) azureMissing.push('AZURE_SPEECH_REGION');
 
   return {
     access: { configured: accessMissing.length === 0, missing: accessMissing },
     openai: { configured: openaiMissing.length === 0, missing: openaiMissing },
-    azure: { configured: azureMissing.length === 0, missing: azureMissing },
     tts: { configured: true, provider: 'edge', missing: [] },
   };
 }

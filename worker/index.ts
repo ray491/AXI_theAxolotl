@@ -5,7 +5,6 @@ import {
 } from '../server/config.js';
 import { AppError } from '../server/errors.js';
 import { createReply, type ChatTurn } from '../server/openai.js';
-import { recognizeSpeech } from './azure.js';
 import { synthesizeSpeech } from './edge.js';
 import { getAccessError, takeRateLimitToken } from './security.js';
 
@@ -19,12 +18,6 @@ interface WorkerEnv {
 }
 
 const JSON_MAX_BYTES = 64 * 1024;
-const AUDIO_MAX_BYTES = 8 * 1024 * 1024;
-const AUDIO_CONTENT_TYPES = new Set([
-  'audio/wav',
-  'audio/x-wav',
-  'application/octet-stream',
-]);
 
 function runtimeEnv(env: WorkerEnv): RuntimeEnv {
   return env as unknown as RuntimeEnv;
@@ -188,33 +181,6 @@ async function withAccess(
   return addHeaders(response, rate.headers);
 }
 
-async function handleTranscribe(
-  request: Request,
-  env: WorkerEnv,
-): Promise<Response> {
-  const language = parseLanguage(request.headers.get('x-axi-language'));
-  const contentType = (request.headers.get('content-type') ?? '')
-    .split(';')[0]
-    .trim()
-    .toLowerCase();
-
-  if (!AUDIO_CONTENT_TYPES.has(contentType)) {
-    throw new AppError(400, 'invalid_audio');
-  }
-
-  const audio = await readLimitedBytes(request, AUDIO_MAX_BYTES);
-  if (
-    audio.byteLength < 200 ||
-    String.fromCharCode(...audio.subarray(0, 4)) !== 'RIFF' ||
-    String.fromCharCode(...audio.subarray(8, 12)) !== 'WAVE'
-  ) {
-    throw new AppError(400, 'invalid_audio');
-  }
-
-  const text = await recognizeSpeech(audio, language, runtimeEnv(env));
-  return json(200, { text });
-}
-
 async function handleChat(request: Request, env: WorkerEnv): Promise<Response> {
   const body = ((await readJsonBody(request)) ?? {}) as {
     language?: unknown;
@@ -256,10 +222,6 @@ async function routeApi(request: Request, env: WorkerEnv): Promise<Response> {
 
   if (pathname === '/api/access' && method === 'GET') {
     return withAccess(request, env, pathname, async () => json(200, { ok: true }));
-  }
-
-  if (pathname === '/api/transcribe' && method === 'POST') {
-    return withAccess(request, env, pathname, () => handleTranscribe(request, env));
   }
 
   if (pathname === '/api/chat' && method === 'POST') {

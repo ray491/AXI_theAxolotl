@@ -86,7 +86,7 @@ export class SpeechPlayer {
       return cue.weights;
     }
 
-    // Fallback when Azure returns no viseme events: open the mouth from volume.
+    // Fallback when the speech service returns no mouth timing: open the mouth from volume.
     const analyser = active.analyser;
     if (this.samples.length !== analyser.fftSize) {
       this.samples = new Float32Array(analyser.fftSize);

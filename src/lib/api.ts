@@ -146,22 +146,6 @@ export const api = {
     );
   },
 
-  transcribe(
-    wav: Blob,
-    language: Language,
-    signal: AbortSignal,
-  ): Promise<{ text: string }> {
-    return request<{ text: string }>('/api/transcribe', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'audio/wav',
-        'X-Axi-Language': language,
-      },
-      body: wav,
-      signal,
-    });
-  },
-
   chat(
     messages: ConversationMessage[],
     language: Language,

@@ -7,7 +7,7 @@ import express, {
   type Request,
   type Response,
 } from 'express';
-import { synthesizeSpeech, recognizeSpeech } from './azure.js';
+import { synthesizeSpeech } from './tts.js';
 import type { Language } from './config.js';
 import {
   getConfig,
@@ -28,12 +28,12 @@ const port = Number.parseInt(process.env.PORT ?? '3000', 10) || 3000;
 const app = express();
 app.disable('x-powered-by');
 
-const trustProxy = getTrustProxy();
+const trustProxy = getTrustProxy(process.env);
 if (trustProxy !== undefined) {
   app.set('trust proxy', trustProxy);
 }
 
-const rateLimitSettings = getRateLimitSettings();
+const rateLimitSettings = getRateLimitSettings(process.env);
 const rateLimit = createRateLimiter(rateLimitSettings);
 const jsonBody = express.json({ limit: '64kb' });
 
@@ -84,48 +84,17 @@ function normalizeHistory(value: unknown): ChatTurn[] {
   return turns;
 }
 
-function getHeader(req: Request, name: string): string | undefined {
-  const value = req.headers[name.toLowerCase()];
-  return Array.isArray(value) ? value[0] : value;
-}
-
 // Health and setup status are public. Every route that can spend credits
 // is rate-limited first, then requires the shared access code.
 app.get('/api/health', (_req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ ok: true, ...getConfigStatus() });
+  res.json({ ok: true, ...getConfigStatus(process.env) });
 });
 
 app.get('/api/access', rateLimit, requireAccess, (_req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true });
 });
-
-app.post(
-  '/api/transcribe',
-  rateLimit,
-  requireAccess,
-  express.raw({
-    type: ['audio/wav', 'audio/x-wav', 'application/octet-stream'],
-    limit: '8mb',
-  }),
-  async (req: Request, res: Response) => {
-    const language = parseLanguage(getHeader(req, 'x-axi-language'));
-    const audio = Buffer.isBuffer(req.body) ? req.body : null;
-
-    if (
-      !audio ||
-      audio.byteLength < 200 ||
-      audio.subarray(0, 4).toString('ascii') !== 'RIFF' ||
-      audio.subarray(8, 12).toString('ascii') !== 'WAVE'
-    ) {
-      throw new AppError(400, 'invalid_audio');
-    }
-
-    const text = await recognizeSpeech(audio, language);
-    res.json({ text });
-  },
-);
 
 app.post(
   '/api/chat',
@@ -136,7 +105,7 @@ app.post(
     const body = (req.body ?? {}) as { language?: unknown; messages?: unknown };
     const language = parseLanguage(body.language);
     const messages = normalizeHistory(body.messages);
-    const reply = await createReply(language, messages);
+    const reply = await createReply(language, messages, process.env);
     res.json({ reply });
   },
 );
@@ -159,7 +128,7 @@ app.post(
       throw new AppError(400, 'invalid_request');
     }
 
-    const speech = await synthesizeSpeech(text, language);
+    const speech = await synthesizeSpeech(text, language, process.env);
     res.json(speech);
   },
 );
@@ -235,14 +204,14 @@ app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
 });
 
 httpServer.listen(port, '0.0.0.0', () => {
-  const accessConfigured = Boolean(getConfig().access.code);
+  const accessConfigured = Boolean(getConfig(process.env).access.code);
   console.log(
     `[axi] listening on http://localhost:${port} (${isProduction ? 'production' : 'development'})`,
   );
   console.log(
     accessConfigured
       ? '[axi] access check: on (shared access code required)'
-      : '[axi] access check: blocked (set AXI_ACCESS_CODE to enable voice and chat)',
+      : '[axi] access check: blocked (set AXI_ACCESS_CODE to enable chat and speech output)',
   );
   console.log(
     `[axi] rate limit: ${rateLimitSettings.max} requests per ${rateLimitSettings.windowSeconds}s per IP`,

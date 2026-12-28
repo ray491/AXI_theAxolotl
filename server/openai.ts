@@ -1,4 +1,4 @@
-import { getConfig, type Language } from './config.js';
+import { getConfig, type Language, type RuntimeEnv } from './config.js';
 import { AppError } from './errors.js';
 
 export interface ChatTurn {
@@ -88,8 +88,9 @@ function readContent(payload: unknown): string {
 export async function createReply(
   language: Language,
   history: ChatTurn[],
+  env: RuntimeEnv,
 ): Promise<string> {
-  const config = getConfig();
+  const config = getConfig(env);
 
   if (!config.openai.apiKey) {
     throw new AppError(503, 'not_configured', ['OPENAI_API_KEY']);

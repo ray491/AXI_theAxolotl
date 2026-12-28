@@ -39,7 +39,7 @@ export interface SpeechClip {
   mimeType: string;
   durationMs: number;
   visemes: VisemeCue[];
-  engine: 'azure-visemes' | 'amplitude-fallback' | string;
+  engine: 'edge-word-timing' | 'amplitude-fallback' | string;
 }
 
 export interface HealthResponse {
@@ -47,6 +47,7 @@ export interface HealthResponse {
   access: { configured: boolean; missing: string[] };
   openai: { configured: boolean; missing: string[] };
   azure: { configured: boolean; missing: string[] };
+  tts: { configured: boolean; provider: string; missing: string[] };
 }
 
 export interface ConversationMessage {

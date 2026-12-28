@@ -1,6 +1,9 @@
 node_modules
 dist
 dist-server
+worker-dist
+.wrangler
+.dev.vars
 .vite
 .env
 .env.*

@@ -54,6 +54,7 @@ export interface Copy {
     connectionTitle: string;
     openaiLabel: string;
     azureLabel: string;
+    ttsLabel: string;
     readyLabel: string;
     missingServiceLabel: string;
     checkingLabel: string;
@@ -121,7 +122,7 @@ export const COPY: Record<Language, Copy> = {
       accessLabel: 'Zugangscode',
       accessPlaceholder: 'Code eingeben',
       accessHint:
-        'Der Server braucht diesen Code, bevor er Azure oder OpenAI nutzt. Der Code bleibt in diesem Browser.',
+        'Der Server braucht diesen Code, bevor er Azure, Edge TTS oder OpenAI nutzt. Der Code bleibt in diesem Browser.',
       accessSave: 'Speichern',
       accessChecking: 'Wird geprüft …',
       accessActive: 'Zugang ist aktiv.',
@@ -134,22 +135,23 @@ export const COPY: Record<Language, Copy> = {
       conversationEmpty: 'Noch keine Nachrichten.',
       connectionTitle: 'Verbindung',
       openaiLabel: 'OpenAI',
-      azureLabel: 'Azure Sprache',
+      azureLabel: 'Azure Spracherkennung',
+      ttsLabel: 'Edge TTS (kostenlos)',
       readyLabel: 'Bereit',
       missingServiceLabel: 'Fehlt',
       checkingLabel: 'Verbindung wird geprüft …',
       setupTitle: 'Fast fertig',
       setupBody:
-        'Trage die fehlenden Werte in die Datei .env ein und starte den Server neu.',
-      offlineTitle: 'Server nicht erreichbar',
-      offlineBody: 'Starte den Server mit npm run dev und lade die Seite neu.',
+        'Lokal trägst du die Werte in die .env-Datei ein und startest den Server neu. Auf Freebuff trägst du sie unter Sites → Secrets ein und lädst die Seite neu.',
+      offlineTitle: 'Axi ist gerade nicht erreichbar',
+      offlineBody: 'Prüfe deine Verbindung und lade die Seite neu.',
       missingVarsLabel: 'Es fehlt:',
       allReadyLabel: 'Alle Dienste sind eingerichtet.',
       aboutTitle: 'Über Axi',
       aboutBody:
         'Axi ist ein kleiner Axolotl mit einer Vorliebe für Zauberhüte und gute Gespräche. Er wohnt in diesem Cottage und hört dir gern zu.',
       privacy:
-        'Gespräche bleiben nur in diesem Browser. Sprache geht an Azure, Texte an deinen OpenAI-Endpunkt.',
+        'Gespräche bleiben nur in diesem Browser. Sprache geht zur Erkennung an Azure. Texte gehen an OpenAI und für die Sprachausgabe an Edge TTS.',
     },
     errors: {
       access_required:
@@ -164,19 +166,19 @@ export const COPY: Record<Language, Copy> = {
         'Das war zu kurz. Halte den Knopf gedrückt und sprich einen ganzen Satz.',
       no_speech: 'Ich habe nichts verstanden. Versuch es bitte noch einmal.',
       not_configured:
-        'Der Server ist noch nicht vollständig eingerichtet. Trage die fehlenden Werte in der .env-Datei ein und starte den Server neu.',
+        'Axi ist noch nicht vollständig eingerichtet. Lokal fehlen Werte in der .env-Datei. Auf Freebuff fehlen Werte unter Sites → Secrets.',
       openai_auth:
-        'Der OpenAI-Schlüssel wurde abgelehnt. Prüfe OPENAI_API_KEY in der .env-Datei.',
+        'Der OpenAI-Schlüssel wurde abgelehnt. Prüfe OPENAI_API_KEY in der .env-Datei oder unter Sites → Secrets.',
       rate_limited:
         'Gerade sind zu viele Anfragen unterwegs. Warte kurz und versuch es noch einmal.',
       timeout: 'Das hat zu lange gedauert. Versuch es bitte noch einmal.',
       network: 'Der Server ist nicht erreichbar. Prüfe deine Verbindung.',
       azure_error:
-        'Die Sprachausgabe hat nicht geantwortet. Prüfe AZURE_SPEECH_KEY, AZURE_SPEECH_REGION und die Stimmen.',
+        'Die Spracherkennung hat nicht geantwortet. Prüfe AZURE_SPEECH_KEY und AZURE_SPEECH_REGION.',
       azure_stt_error:
         'Die Spracherkennung hat nicht geantwortet. Prüfe AZURE_SPEECH_KEY und AZURE_SPEECH_REGION.',
-      azure_tts_error:
-        'Die Sprachausgabe hat nicht geantwortet. Prüfe AZURE_SPEECH_KEY, AZURE_SPEECH_REGION und die Stimmen.',
+      tts_error:
+        'Die kostenlose Sprachausgabe (Edge TTS) hat nicht geantwortet. Versuch es bitte noch einmal.',
       openai_error:
         'Der OpenAI-Endpunkt hat keine Antwort geliefert. Prüfe OPENAI_MODEL und OPENAI_BASE_URL.',
       payload_too_large: 'Die Aufnahme war zu lang. Sprich bitte kürzer.',
@@ -235,7 +237,7 @@ export const COPY: Record<Language, Copy> = {
       accessLabel: 'Toegangscode',
       accessPlaceholder: 'Code invoeren',
       accessHint:
-        'De server heeft deze code nodig voordat hij Azure of OpenAI gebruikt. De code blijft in deze browser.',
+        'De server heeft deze code nodig voordat hij Azure, Edge TTS of OpenAI gebruikt. De code blijft in deze browser.',
       accessSave: 'Opslaan',
       accessChecking: 'Wordt gecontroleerd …',
       accessActive: 'Toegang is actief.',
@@ -248,22 +250,23 @@ export const COPY: Record<Language, Copy> = {
       conversationEmpty: 'Nog geen berichten.',
       connectionTitle: 'Verbinding',
       openaiLabel: 'OpenAI',
-      azureLabel: 'Azure Spraak',
+      azureLabel: 'Azure Spraakherkenning',
+      ttsLabel: 'Edge TTS (gratis)',
       readyLabel: 'Klaar',
       missingServiceLabel: 'Ontbreekt',
       checkingLabel: 'Verbinding wordt gecontroleerd …',
       setupTitle: 'Bijna klaar',
       setupBody:
-        'Zet de ontbrekende waarden in het .env-bestand en start de server opnieuw.',
-      offlineTitle: 'Server niet bereikbaar',
-      offlineBody: 'Start de server met npm run dev en laad de pagina opnieuw.',
+        'Lokaal zet je de ontbrekende waarden in het .env-bestand en start je de server opnieuw. Op Freebuff zet je ze onder Sites → Secrets en laad je de pagina opnieuw.',
+      offlineTitle: 'Axi is nu niet bereikbaar',
+      offlineBody: 'Controleer je verbinding en laad de pagina opnieuw.',
       missingVarsLabel: 'Nog nodig:',
       allReadyLabel: 'Alle diensten zijn ingesteld.',
       aboutTitle: 'Over Axi',
       aboutBody:
         'Axi is een kleine axolotl die houdt van tovenaarshoeden en goede gesprekken. Hij woont in dit huisje en luistert graag naar je.',
       privacy:
-        'Gesprekken blijven alleen in deze browser. Spraak gaat naar Azure, teksten naar je OpenAI-endpoint.',
+        'Gesprekken blijven alleen in deze browser. Spraak gaat voor herkenning naar Azure. Teksten gaan naar OpenAI en voor de stem naar Edge TTS.',
     },
     errors: {
       access_required:
@@ -279,19 +282,19 @@ export const COPY: Record<Language, Copy> = {
         'Dat was te kort. Houd de knop ingedrukt en spreek een hele zin.',
       no_speech: 'Ik heb niets verstaan. Probeer het nog eens.',
       not_configured:
-        'De server is nog niet volledig ingesteld. Zet de ontbrekende waarden in het .env-bestand en start de server opnieuw.',
+        'Axi is nog niet volledig ingesteld. Lokaal ontbreken waarden in het .env-bestand. Op Freebuff ontbreken waarden onder Sites → Secrets.',
       openai_auth:
-        'De OpenAI-sleutel is geweigerd. Controleer OPENAI_API_KEY in het .env-bestand.',
+        'De OpenAI-sleutel is geweigerd. Controleer OPENAI_API_KEY in het .env-bestand of onder Sites → Secrets.',
       rate_limited:
         'Er zijn even te veel aanvragen. Wacht heel even en probeer het opnieuw.',
       timeout: 'Dat duurde te lang. Probeer het nog eens.',
       network: 'De server is niet bereikbaar. Controleer je verbinding.',
       azure_error:
-        'De stem gaf geen antwoord. Controleer AZURE_SPEECH_KEY, AZURE_SPEECH_REGION en de stemmen.',
+        'Spraakherkenning gaf geen antwoord. Controleer AZURE_SPEECH_KEY en AZURE_SPEECH_REGION.',
       azure_stt_error:
         'Spraakherkenning gaf geen antwoord. Controleer AZURE_SPEECH_KEY en AZURE_SPEECH_REGION.',
-      azure_tts_error:
-        'De stem gaf geen antwoord. Controleer AZURE_SPEECH_KEY, AZURE_SPEECH_REGION en de stemmen.',
+      tts_error:
+        'De gratis stem (Edge TTS) gaf geen antwoord. Probeer het nog eens.',
       openai_error:
         'Het OpenAI-endpoint gaf geen antwoord. Controleer OPENAI_MODEL en OPENAI_BASE_URL.',
       payload_too_large: 'De opname was te lang. Praat iets korter.',

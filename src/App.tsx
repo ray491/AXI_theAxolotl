@@ -158,7 +158,7 @@ export default function App() {
     } else if (error instanceof ApiError) {
       code = error.code;
     } else if (error instanceof Error && error.message === 'audio_decode_failed') {
-      code = 'azure_tts_error';
+      code = 'tts_error';
     }
 
     if (!(code in copyRef.current.errors)) {
@@ -656,6 +656,7 @@ export default function App() {
         ...health.access.missing,
         ...health.openai.missing,
         ...health.azure.missing,
+        ...health.tts.missing,
       ]
     : [];
   const showSetup = health !== null && missingConfig.length > 0;
@@ -992,6 +993,22 @@ export default function App() {
                         className={`service-state ${health.azure.configured ? 'is-ok' : 'is-missing'}`}
                       >
                         {health.azure.configured
+                          ? copy.settings.readyLabel
+                          : copy.settings.missingServiceLabel}
+                      </span>
+                    </div>
+                    <div className="service-row">
+                      <span
+                        className={`service-dot ${health.tts.configured ? 'is-ok' : 'is-missing'}`}
+                        aria-hidden="true"
+                      />
+                      <span className="service-name">
+                        {copy.settings.ttsLabel}
+                      </span>
+                      <span
+                        className={`service-state ${health.tts.configured ? 'is-ok' : 'is-missing'}`}
+                      >
+                        {health.tts.configured
                           ? copy.settings.readyLabel
                           : copy.settings.missingServiceLabel}
                       </span>

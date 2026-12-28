@@ -23,7 +23,7 @@ export function requireAccess(
   _res: Response,
   next: NextFunction,
 ): void {
-  const expected = getConfig().access.code;
+  const expected = getConfig(process.env).access.code;
 
   if (!expected) {
     next(new AppError(503, 'not_configured', ['AXI_ACCESS_CODE']));

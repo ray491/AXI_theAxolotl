@@ -1,0 +1,256 @@
+import type { Language, Phase } from './types';
+
+export interface Copy {
+  meta: { title: string };
+  tagline: string;
+  languageLabel: string;
+  languages: Record<Language, string>;
+  status: Record<Phase, string>;
+  scene: {
+    ariaLabel: string;
+    loading: string;
+    loadError: string;
+    retry: string;
+    credit: string;
+    listeningCaption: string;
+    greeting: string;
+  };
+  conversation: {
+    clear: string;
+    you: string;
+  };
+  mic: {
+    hold: string;
+    requesting: string;
+    recording: string;
+    transcribing: string;
+    thinking: string;
+    speaking: string;
+    stop: string;
+    hint: string;
+  };
+  settings: {
+    open: string;
+    close: string;
+    eyebrow: string;
+    title: string;
+    languageTitle: string;
+    languageHint: string;
+    conversationTitle: string;
+    conversationNote: string;
+    conversationEmpty: string;
+    connectionTitle: string;
+    openaiLabel: string;
+    azureLabel: string;
+    readyLabel: string;
+    missingServiceLabel: string;
+    checkingLabel: string;
+    setupTitle: string;
+    setupBody: string;
+    offlineTitle: string;
+    offlineBody: string;
+    missingVarsLabel: string;
+    allReadyLabel: string;
+    aboutTitle: string;
+    aboutBody: string;
+    privacy: string;
+  };
+  errors: Record<string, string>;
+}
+
+export const COPY: Record<Language, Copy> = {
+  de: {
+    meta: { title: 'Axi — Dein Axolotl zu Hause' },
+    tagline: 'Dein kleiner Axolotl zu Hause.',
+    languageLabel: 'Sprache',
+    languages: { de: 'Deutsch', nl: 'Nederlands' },
+    status: {
+      idle: 'Bereit',
+      requesting_mic: 'Mikrofon öffnet sich',
+      recording: 'Axi hört zu',
+      transcribing: 'Sprache wird erkannt',
+      thinking: 'Axi denkt nach',
+      speaking: 'Axi spricht',
+      error: 'Etwas ging schief',
+    },
+    scene: {
+      ariaLabel: 'Axi, der 3D-Axolotl, in seinem Cottage',
+      loading: 'Axi wird geweckt',
+      loadError: 'Axi konnte nicht geladen werden.',
+      retry: 'Noch einmal versuchen',
+      credit: 'Axolotl: Polygonal Mind · CC0',
+      listeningCaption: 'Ich höre zu …',
+      greeting: 'Hallo, ich bin Axi.',
+    },
+    conversation: {
+      clear: 'Neu anfangen',
+      you: 'Du',
+    },
+    mic: {
+      hold: 'Gedrückt halten & sprechen',
+      requesting: 'Mikrofon wird geöffnet …',
+      recording: 'Loslassen zum Senden',
+      transcribing: 'Sprache wird erkannt …',
+      thinking: 'Axi denkt nach …',
+      speaking: 'Gedrückt halten, um zu unterbrechen',
+      stop: 'Stopp',
+      hint: 'Mit Maus oder Finger halten. Mit der Tastatur: Leertaste oder Eingabetaste.',
+    },
+    settings: {
+      open: 'Einstellungen öffnen',
+      close: 'Einstellungen schließen',
+      eyebrow: 'Dein Zuhause',
+      title: 'Einstellungen',
+      languageTitle: 'Sprache',
+      languageHint: 'Ein Sprachwechsel startet ein neues Gespräch.',
+      conversationTitle: 'Gespräch',
+      conversationNote: 'Dein Verlauf bleibt nur in diesem Browser.',
+      conversationEmpty: 'Noch keine Nachrichten.',
+      connectionTitle: 'Verbindung',
+      openaiLabel: 'OpenAI',
+      azureLabel: 'Azure Sprache',
+      readyLabel: 'Bereit',
+      missingServiceLabel: 'Fehlt',
+      checkingLabel: 'Verbindung wird geprüft …',
+      setupTitle: 'Fast fertig',
+      setupBody: 'Trage die fehlenden Werte in die Datei .env ein und starte den Server neu.',
+      offlineTitle: 'Server nicht erreichbar',
+      offlineBody: 'Starte den Server mit npm run dev und lade die Seite neu.',
+      missingVarsLabel: 'Es fehlt:',
+      allReadyLabel: 'Alle Dienste sind eingerichtet.',
+      aboutTitle: 'Über Axi',
+      aboutBody:
+        'Axi ist ein kleiner Axolotl mit einer Vorliebe für Zauberhüte und gute Gespräche. Er wohnt in diesem Cottage und hört dir gern zu.',
+      privacy:
+        'Gespräche bleiben nur in diesem Browser. Sprache geht an Azure, Texte an deinen OpenAI-Endpunkt.',
+    },
+    errors: {
+      mic_denied:
+        'Der Mikrofonzugriff wurde nicht erlaubt. Erlaube ihn im Browser und versuch es noch einmal.',
+      mic_missing: 'Ich finde kein Mikrofon. Prüfe, ob eines angeschlossen ist.',
+      mic_busy: 'Das Mikrofon wird gerade von einem anderen Programm benutzt.',
+      mic_unsupported:
+        'Dein Browser kann keine Sprache aufnehmen. Versuch es mit einem aktuellen Chrome, Edge oder Firefox.',
+      too_short:
+        'Das war zu kurz. Halte den Knopf gedrückt und sprich einen ganzen Satz.',
+      no_speech: 'Ich habe nichts verstanden. Versuch es bitte noch einmal.',
+      not_configured:
+        'Der Server ist noch nicht eingerichtet. Trage die Schlüssel in der .env-Datei ein und starte den Server neu.',
+      openai_auth:
+        'Der OpenAI-Schlüssel wurde abgelehnt. Prüfe OPENAI_API_KEY in der .env-Datei.',
+      rate_limited:
+        'Gerade sind zu viele Anfragen unterwegs. Warte kurz und versuch es noch einmal.',
+      timeout: 'Das hat zu lange gedauert. Versuch es bitte noch einmal.',
+      network: 'Der Server ist nicht erreichbar. Prüfe deine Verbindung.',
+      azure_error:
+        'Die Sprachausgabe hat nicht geantwortet. Prüfe AZURE_SPEECH_KEY, AZURE_SPEECH_REGION und die Stimmen.',
+      azure_stt_error:
+        'Die Spracherkennung hat nicht geantwortet. Prüfe AZURE_SPEECH_KEY und AZURE_SPEECH_REGION.',
+      azure_tts_error:
+        'Die Sprachausgabe hat nicht geantwortet. Prüfe AZURE_SPEECH_KEY, AZURE_SPEECH_REGION und die Stimmen.',
+      openai_error:
+        'Der OpenAI-Endpunkt hat keine Antwort geliefert. Prüfe OPENAI_MODEL und OPENAI_BASE_URL.',
+      payload_too_large: 'Die Aufnahme war zu lang. Sprich bitte kürzer.',
+      invalid_audio:
+        'Die Aufnahme konnte nicht gelesen werden. Versuch es noch einmal.',
+      generic: 'Etwas ist schiefgelaufen. Versuch es bitte noch einmal.',
+    },
+  },
+  nl: {
+    meta: { title: 'Axi — Jouw axolotl thuis' },
+    tagline: 'Je kleine axolotl thuis.',
+    languageLabel: 'Taal',
+    languages: { de: 'Deutsch', nl: 'Nederlands' },
+    status: {
+      idle: 'Klaar',
+      requesting_mic: 'Microfoon openen',
+      recording: 'Axi luistert',
+      transcribing: 'Spraak herkennen',
+      thinking: 'Axi denkt na',
+      speaking: 'Axi praat',
+      error: 'Er ging iets mis',
+    },
+    scene: {
+      ariaLabel: 'Axi, de 3D-axolotl, in zijn huisje',
+      loading: 'Axi wordt wakker',
+      loadError: 'Axi kon niet worden geladen.',
+      retry: 'Opnieuw proberen',
+      credit: 'Axolotl: Polygonal Mind · CC0',
+      listeningCaption: 'Ik luister …',
+      greeting: 'Hallo, ik ben Axi.',
+    },
+    conversation: {
+      clear: 'Opnieuw beginnen',
+      you: 'Jij',
+    },
+    mic: {
+      hold: 'Ingedrukt houden & praten',
+      requesting: 'Microfoon wordt geopend …',
+      recording: 'Loslaten om te versturen',
+      transcribing: 'Spraak wordt herkend …',
+      thinking: 'Axi denkt na …',
+      speaking: 'Ingedrukt houden om te onderbreken',
+      stop: 'Stop',
+      hint: 'Houd vast met je muis of vinger. Met het toetsenbord: spatiebalk of Enter.',
+    },
+    settings: {
+      open: 'Instellingen openen',
+      close: 'Instellingen sluiten',
+      eyebrow: 'Jouw huisje',
+      title: 'Instellingen',
+      languageTitle: 'Taal',
+      languageHint: 'Als je van taal wisselt, begint een nieuw gesprek.',
+      conversationTitle: 'Gesprek',
+      conversationNote: 'Je gesprek blijft alleen in deze browser.',
+      conversationEmpty: 'Nog geen berichten.',
+      connectionTitle: 'Verbinding',
+      openaiLabel: 'OpenAI',
+      azureLabel: 'Azure Spraak',
+      readyLabel: 'Klaar',
+      missingServiceLabel: 'Ontbreekt',
+      checkingLabel: 'Verbinding wordt gecontroleerd …',
+      setupTitle: 'Bijna klaar',
+      setupBody: 'Zet de ontbrekende waarden in het .env-bestand en start de server opnieuw.',
+      offlineTitle: 'Server niet bereikbaar',
+      offlineBody: 'Start de server met npm run dev en laad de pagina opnieuw.',
+      missingVarsLabel: 'Nog nodig:',
+      allReadyLabel: 'Alle diensten zijn ingesteld.',
+      aboutTitle: 'Over Axi',
+      aboutBody:
+        'Axi is een kleine axolotl die houdt van tovenaarshoeden en goede gesprekken. Hij woont in dit huisje en luistert graag naar je.',
+      privacy:
+        'Gesprekken blijven alleen in deze browser. Spraak gaat naar Azure, teksten naar je OpenAI-endpoint.',
+    },
+    errors: {
+      mic_denied:
+        'De microfoon is niet toegestaan. Sta toegang toe in je browser en probeer het opnieuw.',
+      mic_missing:
+        'Ik kan geen microfoon vinden. Controleer of er een is aangesloten.',
+      mic_busy: 'Een ander programma gebruikt de microfoon.',
+      mic_unsupported:
+        'Je browser kan geen spraak opnemen. Probeer een recente Chrome, Edge of Firefox.',
+      too_short:
+        'Dat was te kort. Houd de knop ingedrukt en spreek een hele zin.',
+      no_speech: 'Ik heb niets verstaan. Probeer het nog eens.',
+      not_configured:
+        'De server is nog niet ingesteld. Zet de sleutels in het .env-bestand en start de server opnieuw.',
+      openai_auth:
+        'De OpenAI-sleutel is geweigerd. Controleer OPENAI_API_KEY in het .env-bestand.',
+      rate_limited:
+        'Er zijn even te veel aanvragen. Wacht heel even en probeer het opnieuw.',
+      timeout: 'Dat duurde te lang. Probeer het nog eens.',
+      network: 'De server is niet bereikbaar. Controleer je verbinding.',
+      azure_error:
+        'De stem gaf geen antwoord. Controleer AZURE_SPEECH_KEY, AZURE_SPEECH_REGION en de stemmen.',
+      azure_stt_error:
+        'Spraakherkenning gaf geen antwoord. Controleer AZURE_SPEECH_KEY en AZURE_SPEECH_REGION.',
+      azure_tts_error:
+        'De stem gaf geen antwoord. Controleer AZURE_SPEECH_KEY, AZURE_SPEECH_REGION en de stemmen.',
+      openai_error:
+        'Het OpenAI-endpoint gaf geen antwoord. Controleer OPENAI_MODEL en OPENAI_BASE_URL.',
+      payload_too_large: 'De opname was te lang. Praat iets korter.',
+      invalid_audio: 'De opname kon niet worden gelezen. Probeer het opnieuw.',
+      generic: 'Er ging iets mis. Probeer het nog eens.',
+    },
+  },
+};

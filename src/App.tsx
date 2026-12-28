@@ -1,0 +1,873 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import { AvatarStage } from './components/AvatarStage';
+import {
+  AlertIcon,
+  CloseIcon,
+  GearIcon,
+  MicIcon,
+  ResetIcon,
+  StopIcon,
+} from './components/Icons';
+import { COPY } from './copy';
+import { api, ApiError, isAbortError } from './lib/api';
+import { MicRecorder, RecorderError, type RecordingResult } from './lib/recorder';
+import { SpeechPlayer } from './lib/player';
+import { splitForSpeech } from './lib/text';
+import type {
+  ConversationMessage,
+  HealthResponse,
+  Language,
+  Phase,
+  Presence,
+} from './types';
+
+function detectLanguage(): Language {
+  if (
+    typeof navigator !== 'undefined' &&
+    navigator.language.toLowerCase().startsWith('nl')
+  ) {
+    return 'nl';
+  }
+  return 'de';
+}
+
+function makeId(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function formatSeconds(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+function LevelBars({ level }: { level: number }) {
+  const multipliers = [0.42, 0.72, 1, 0.78, 0.5];
+  return (
+    <span className="level-bars">
+      {multipliers.map((multiplier, index) => (
+        <span
+          key={index}
+          style={{ height: `${7 + Math.round(level * 25 * multiplier)}px` }}
+        />
+      ))}
+    </span>
+  );
+}
+
+export default function App() {
+  const [language, setLanguage] = useState<Language>(detectLanguage);
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [messages, setMessages] = useState<ConversationMessage[]>([]);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [level, setLevel] = useState(0);
+  const [caption, setCaption] = useState('');
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [healthOffline, setHealthOffline] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const copy = COPY[language];
+  const copyRef = useRef(copy);
+  const languageRef = useRef<Language>(language);
+  const phaseRef = useRef<Phase>('idle');
+  const messagesRef = useRef<ConversationMessage[]>([]);
+  const pressingRef = useRef(false);
+  const finishingRef = useRef(false);
+  const turnAbortRef = useRef<AbortController | null>(null);
+  const recorderRef = useRef<MicRecorder | null>(null);
+  const playerRef = useRef<SpeechPlayer | null>(null);
+  const startedAtRef = useRef(0);
+  const endPressRef = useRef<() => void>(() => undefined);
+  const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
+  const settingsCloseRef = useRef<HTMLButtonElement | null>(null);
+  const historyRef = useRef<HTMLOListElement | null>(null);
+
+  copyRef.current = copy;
+
+  const updatePhase = (next: Phase) => {
+    phaseRef.current = next;
+    setPhase(next);
+  };
+
+  const commitMessages = (
+    updater: (previous: ConversationMessage[]) => ConversationMessage[],
+  ) => {
+    const next = updater(messagesRef.current);
+    messagesRef.current = next;
+    setMessages(next);
+  };
+
+  const appendMessage = (role: 'user' | 'assistant', content: string) => {
+    commitMessages((previous) => [
+      ...previous,
+      { id: makeId(), role, content },
+    ]);
+  };
+
+  const getPlayer = () => {
+    if (!playerRef.current) {
+      playerRef.current = new SpeechPlayer();
+    }
+    return playerRef.current;
+  };
+
+  const abortActiveTurn = () => {
+    const abort = turnAbortRef.current;
+    turnAbortRef.current = null;
+    abort?.abort();
+    playerRef.current?.stop();
+  };
+
+  const handleFailure = (error: unknown) => {
+    let code = 'generic';
+
+    if (error instanceof RecorderError) {
+      code = error.code;
+    } else if (error instanceof ApiError) {
+      code = error.code;
+    } else if (error instanceof Error && error.message === 'audio_decode_failed') {
+      code = 'azure_tts_error';
+    }
+
+    if (!(code in copyRef.current.errors)) {
+      code = 'generic';
+    }
+
+    pressingRef.current = false;
+    setLevel(0);
+    setErrorCode(code);
+    updatePhase('error');
+  };
+
+  async function speakReply(
+    text: string,
+    lang: Language,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const sentences = splitForSpeech(text);
+    if (sentences.length === 0) return;
+
+    const player = getPlayer();
+    const tasks = sentences.map((sentence) =>
+      api.speak(sentence, lang, signal).then(
+        (clip) => ({ ok: true as const, clip }),
+        (error: unknown) => ({ ok: false as const, error }),
+      ),
+    );
+
+    for (let index = 0; index < tasks.length; index += 1) {
+      const result = await tasks[index];
+      if (signal.aborted) return;
+      if (!result.ok) throw result.error;
+
+      setCaption(sentences[index]);
+      await player.playClip(result.clip, signal);
+      if (signal.aborted) return;
+    }
+  }
+
+  async function startRecordingInternal(): Promise<void> {
+    const recorder = recorderRef.current;
+    if (!recorder) {
+      pressingRef.current = false;
+      updatePhase('idle');
+      return;
+    }
+
+    try {
+      await recorder.start();
+
+      if (!pressingRef.current) {
+        await recorder.cancel();
+        if (phaseRef.current === 'requesting_mic') {
+          updatePhase('idle');
+        }
+        return;
+      }
+
+      startedAtRef.current = Date.now();
+      setElapsedMs(0);
+      setLevel(0);
+      updatePhase('recording');
+    } catch (error) {
+      pressingRef.current = false;
+      handleFailure(error);
+    }
+  }
+
+  async function finishRecordingInternal(): Promise<void> {
+    if (finishingRef.current) return;
+    const recorder = recorderRef.current;
+    if (!recorder) return;
+
+    finishingRef.current = true;
+    updatePhase('transcribing');
+
+    let recording: RecordingResult;
+    try {
+      recording = await recorder.stop();
+    } catch (error) {
+      finishingRef.current = false;
+      handleFailure(error);
+      return;
+    }
+    finishingRef.current = false;
+    setLevel(0);
+
+    const languageAtStart = languageRef.current;
+    const abort = new AbortController();
+    turnAbortRef.current?.abort();
+    turnAbortRef.current = abort;
+
+    try {
+      const { text } = await api.transcribe(
+        recording.wav,
+        languageAtStart,
+        abort.signal,
+      );
+      if (abort.signal.aborted) return;
+
+      const transcript = text.trim();
+      if (!transcript) {
+        throw new ApiError('no_speech', 422);
+      }
+
+      appendMessage('user', transcript);
+      updatePhase('thinking');
+
+      const history = messagesRef.current.slice(-10);
+      const { reply } = await api.chat(history, languageAtStart, abort.signal);
+      if (abort.signal.aborted) return;
+
+      const cleanReply = reply.trim();
+      if (!cleanReply) {
+        throw new ApiError('openai_error', 502);
+      }
+
+      appendMessage('assistant', cleanReply);
+      updatePhase('speaking');
+
+      await speakReply(cleanReply, languageAtStart, abort.signal);
+      if (abort.signal.aborted) return;
+      if (turnAbortRef.current === abort) {
+        updatePhase('idle');
+      }
+    } catch (error) {
+      if (isAbortError(error)) return;
+
+      if (turnAbortRef.current === abort) {
+        abort.abort();
+        playerRef.current?.stop();
+        handleFailure(error);
+      }
+    } finally {
+      if (turnAbortRef.current === abort) {
+        turnAbortRef.current = null;
+      }
+    }
+  }
+
+  function handlePressStart() {
+    const current = phaseRef.current;
+    if (
+      current === 'requesting_mic' ||
+      current === 'recording' ||
+      current === 'transcribing' ||
+      current === 'thinking'
+    ) {
+      return;
+    }
+    if (pressingRef.current) return;
+
+    pressingRef.current = true;
+    setErrorCode(null);
+
+    if (current === 'speaking') {
+      abortActiveTurn();
+      setCaption('');
+    }
+
+    try {
+      void getPlayer().unlock().catch(() => undefined);
+    } catch {
+      // Web Audio will be created again when there is something to play.
+    }
+
+    if (!recorderRef.current) {
+      recorderRef.current = new MicRecorder({
+        onLevel: (value) => setLevel(value),
+        onAutoStop: () => {
+          if (phaseRef.current === 'recording' && pressingRef.current) {
+            pressingRef.current = false;
+            void finishRecordingInternal();
+          }
+        },
+      });
+    }
+
+    updatePhase('requesting_mic');
+    void startRecordingInternal();
+  }
+
+  function handlePressEnd() {
+    if (!pressingRef.current) return;
+    pressingRef.current = false;
+
+    if (phaseRef.current === 'recording') {
+      void finishRecordingInternal();
+    }
+  }
+
+  function handleStop() {
+    const abort = turnAbortRef.current;
+    turnAbortRef.current = null;
+    abort?.abort();
+    playerRef.current?.stop();
+    pressingRef.current = false;
+    setCaption('');
+    setLevel(0);
+    updatePhase('idle');
+  }
+
+  function handleClear() {
+    const current = phaseRef.current;
+    if (
+      current === 'requesting_mic' ||
+      current === 'recording' ||
+      current === 'transcribing' ||
+      current === 'thinking'
+    ) {
+      return;
+    }
+
+    if (current === 'speaking') {
+      handleStop();
+    } else {
+      setErrorCode(null);
+      updatePhase('idle');
+    }
+
+    messagesRef.current = [];
+    setMessages([]);
+    setCaption('');
+  }
+
+  function handleLanguageChange(next: Language) {
+    if (next === languageRef.current) return;
+
+    const current = phaseRef.current;
+    if (
+      current === 'requesting_mic' ||
+      current === 'recording' ||
+      current === 'transcribing' ||
+      current === 'thinking'
+    ) {
+      return;
+    }
+
+    if (current === 'speaking') {
+      handleStop();
+    } else {
+      setErrorCode(null);
+      updatePhase('idle');
+    }
+
+    messagesRef.current = [];
+    setMessages([]);
+    setCaption('');
+    languageRef.current = next;
+    setLanguage(next);
+  }
+
+  function handlePointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+
+    const current = phaseRef.current;
+    if (current !== 'idle' && current !== 'speaking' && current !== 'error') {
+      return;
+    }
+
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Pointer capture is optional; window pointerup also ends the press.
+    }
+
+    handlePressStart();
+  }
+
+  function handlePointerUp() {
+    handlePressEnd();
+  }
+
+  function handleKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    if (event.key !== ' ' && event.key !== 'Enter') return;
+    event.preventDefault();
+    if (event.repeat) return;
+
+    const current = phaseRef.current;
+    if (current !== 'idle' && current !== 'speaking' && current !== 'error') {
+      return;
+    }
+    handlePressStart();
+  }
+
+  function handleKeyUp(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    if (event.key !== ' ' && event.key !== 'Enter') return;
+    event.preventDefault();
+    handlePressEnd();
+  }
+
+  endPressRef.current = handlePressEnd;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .health(controller.signal)
+      .then((result) => {
+        setHealth(result);
+        setHealthOffline(false);
+      })
+      .catch((error) => {
+        if (!isAbortError(error)) setHealthOffline(true);
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    languageRef.current = language;
+    document.documentElement.lang = language;
+    document.title = copy.meta.title;
+  }, [language, copy]);
+
+  useEffect(() => {
+    if (phase !== 'recording') {
+      setElapsedMs(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setElapsedMs(Date.now() - startedAtRef.current);
+    }, 200);
+    return () => window.clearInterval(timer);
+  }, [phase]);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const previous =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    settingsCloseRef.current?.focus({ preventScroll: true });
+
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSettingsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('keydown', handleKey);
+      (settingsButtonRef.current ?? previous)?.focus({ preventScroll: true });
+    };
+  }, [settingsOpen]);
+
+  useEffect(() => {
+    if (!settingsOpen || !historyRef.current) return;
+    historyRef.current.scrollTop = historyRef.current.scrollHeight;
+  }, [settingsOpen, messages, phase]);
+
+  useEffect(() => {
+    return () => {
+      turnAbortRef.current?.abort();
+      playerRef.current?.dispose();
+      void recorderRef.current?.cancel();
+    };
+  }, []);
+
+  useEffect(() => {
+    const endPress = () => endPressRef.current();
+    window.addEventListener('pointerup', endPress);
+    window.addEventListener('pointercancel', endPress);
+    window.addEventListener('blur', endPress);
+    return () => {
+      window.removeEventListener('pointerup', endPress);
+      window.removeEventListener('pointercancel', endPress);
+      window.removeEventListener('blur', endPress);
+    };
+  }, []);
+
+  const busy =
+    phase === 'requesting_mic' ||
+    phase === 'recording' ||
+    phase === 'transcribing' ||
+    phase === 'thinking';
+  const waiting =
+    phase === 'requesting_mic' ||
+    phase === 'transcribing' ||
+    phase === 'thinking';
+  const isRecording = phase === 'recording';
+
+  const presence: Presence =
+    phase === 'speaking'
+      ? 'speaking'
+      : phase === 'recording' || phase === 'requesting_mic'
+        ? 'listening'
+        : phase === 'transcribing' || phase === 'thinking'
+          ? 'thinking'
+          : 'idle';
+
+  const pttLabel =
+    phase === 'requesting_mic'
+      ? copy.mic.requesting
+      : phase === 'recording'
+        ? copy.mic.recording
+        : phase === 'transcribing'
+          ? copy.mic.transcribing
+          : phase === 'thinking'
+            ? copy.mic.thinking
+            : phase === 'speaking'
+              ? copy.mic.speaking
+              : copy.mic.hold;
+
+  const pttClass = [
+    'ptt-button',
+    isRecording ? 'is-recording' : '',
+    waiting ? 'is-waiting' : '',
+    phase === 'speaking' ? 'is-speaking' : '',
+    phase === 'error' ? 'is-error' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const statusLabel = copy.status[phase];
+  const errorMessage = errorCode
+    ? copy.errors[errorCode] ?? copy.errors.generic
+    : null;
+  const missingConfig = health
+    ? [...health.openai.missing, ...health.azure.missing]
+    : [];
+  const showSetup = health !== null && missingConfig.length > 0;
+  const showOffline = healthOffline && health === null;
+  const needsAttention = showSetup || showOffline;
+  const stageCaption =
+    caption ||
+    (phase === 'recording'
+      ? copy.scene.listeningCaption
+      : !errorCode && phase === 'idle' && messages.length === 0
+        ? copy.scene.greeting
+        : null);
+
+  return (
+    <div className="app">
+      <main className="scene" inert={settingsOpen ? true : undefined}>
+        <AvatarStage
+          getMouthWeights={() =>
+            playerRef.current?.getMouthWeights() ?? null
+          }
+          presence={presence}
+          ariaLabel={copy.scene.ariaLabel}
+          loadingLabel={copy.scene.loading}
+          errorLabel={copy.scene.loadError}
+          retryLabel={copy.scene.retry}
+        />
+
+        <header className="topbar">
+          <div className="brand-chip">
+            <img
+              className="brand-sticker"
+              src="/models/axolotl.png"
+              alt=""
+              draggable={false}
+            />
+            <div className="brand-text">
+              <span className="brand-mark">
+                Axi<span className="brand-dot">.</span>
+              </span>
+              <span className="brand-tagline">{copy.tagline}</span>
+            </div>
+          </div>
+
+          <button
+            ref={settingsButtonRef}
+            type="button"
+            className="settings-button"
+            aria-label={copy.settings.open}
+            aria-haspopup="dialog"
+            aria-expanded={settingsOpen}
+            title={copy.settings.open}
+            onClick={() => setSettingsOpen(true)}
+          >
+            <GearIcon size={20} />
+            <span className="settings-button-label">{copy.settings.title}</span>
+            {needsAttention ? (
+              <span className="settings-alert" aria-hidden="true" />
+            ) : null}
+          </button>
+        </header>
+
+        <div
+          className={`stage-status stage-status--${phase}`}
+          role="status"
+          aria-live="polite"
+        >
+          <span className="status-dot" aria-hidden="true" />
+          <span>
+            {statusLabel}
+            {isRecording ? ` · ${formatSeconds(elapsedMs)}` : ''}
+          </span>
+        </div>
+
+        <div className="talk-dock">
+          {errorMessage ? (
+            <div className="error-note" role="alert">
+              <AlertIcon />
+              <span>{errorMessage}</span>
+            </div>
+          ) : null}
+
+          {stageCaption ? (
+            <p className="stage-caption" aria-live="polite">
+              {stageCaption}
+            </p>
+          ) : null}
+
+          <div className="ptt-row">
+            <span aria-hidden="true" />
+
+            <button
+              type="button"
+              className={pttClass}
+              aria-label={pttLabel}
+              aria-disabled={waiting ? 'true' : undefined}
+              aria-describedby="mic-hint"
+              onPointerDown={handlePointerDown}
+              onPointerUp={handlePointerUp}
+              onKeyDown={handleKeyDown}
+              onKeyUp={handleKeyUp}
+              onContextMenu={(event) => event.preventDefault()}
+            >
+              <span className="ptt-icon" aria-hidden="true">
+                {waiting ? (
+                  <span className="button-spinner" />
+                ) : isRecording ? (
+                  <LevelBars level={level} />
+                ) : (
+                  <MicIcon size={30} />
+                )}
+              </span>
+            </button>
+
+            <div className="talk-side">
+              {phase === 'speaking' ? (
+                <button
+                  type="button"
+                  className="stop-button"
+                  onClick={handleStop}
+                >
+                  <StopIcon />
+                  <span>{copy.mic.stop}</span>
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          <span className="ptt-label">{pttLabel}</span>
+          <p className="mic-hint" id="mic-hint">
+            {copy.mic.hint}
+          </p>
+        </div>
+      </main>
+
+      {settingsOpen ? (
+        <div
+          className="settings-layer"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSettingsOpen(false);
+          }}
+        >
+          <aside
+            className="settings-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="settings-title"
+          >
+            <header className="settings-head">
+              <div>
+                <p className="settings-eyebrow">{copy.settings.eyebrow}</p>
+                <h2 id="settings-title">{copy.settings.title}</h2>
+              </div>
+              <button
+                ref={settingsCloseRef}
+                type="button"
+                className="settings-close"
+                aria-label={copy.settings.close}
+                onClick={() => setSettingsOpen(false)}
+              >
+                <CloseIcon />
+              </button>
+            </header>
+
+            <div className="settings-body">
+              <section className="settings-section">
+                <h3>{copy.settings.languageTitle}</h3>
+                <div
+                  className="lang-switch"
+                  role="group"
+                  aria-label={copy.languageLabel}
+                >
+                  {(['de', 'nl'] as const).map((code) => (
+                    <button
+                      key={code}
+                      type="button"
+                      className={`lang-option ${language === code ? 'is-active' : ''}`}
+                      aria-pressed={language === code}
+                      disabled={busy}
+                      onClick={() => handleLanguageChange(code)}
+                    >
+                      {copy.languages[code]}
+                    </button>
+                  ))}
+                </div>
+                <p className="section-hint">{copy.settings.languageHint}</p>
+              </section>
+
+              <section className="settings-section">
+                <div className="section-head">
+                  <h3>{copy.settings.conversationTitle}</h3>
+                  <button
+                    type="button"
+                    className="clear-button"
+                    onClick={handleClear}
+                    disabled={busy || messages.length === 0}
+                  >
+                    <ResetIcon />
+                    <span>{copy.conversation.clear}</span>
+                  </button>
+                </div>
+                <p className="section-hint">{copy.settings.conversationNote}</p>
+                {messages.length > 0 ? (
+                  <ol className="history-list" ref={historyRef}>
+                    {messages.map((message) => (
+                      <li
+                        key={message.id}
+                        className={`history-item history-item--${message.role}`}
+                      >
+                        <span className="history-role">
+                          {message.role === 'user'
+                            ? copy.conversation.you
+                            : 'Axi'}
+                        </span>
+                        <p>{message.content}</p>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="settings-empty">
+                    {copy.settings.conversationEmpty}
+                  </p>
+                )}
+              </section>
+
+              <section className="settings-section">
+                <h3>{copy.settings.connectionTitle}</h3>
+                {health ? (
+                  <div className="service-list">
+                    <div className="service-row">
+                      <span
+                        className={`service-dot ${health.openai.configured ? 'is-ok' : 'is-missing'}`}
+                        aria-hidden="true"
+                      />
+                      <span className="service-name">
+                        {copy.settings.openaiLabel}
+                      </span>
+                      <span
+                        className={`service-state ${health.openai.configured ? 'is-ok' : 'is-missing'}`}
+                      >
+                        {health.openai.configured
+                          ? copy.settings.readyLabel
+                          : copy.settings.missingServiceLabel}
+                      </span>
+                    </div>
+                    <div className="service-row">
+                      <span
+                        className={`service-dot ${health.azure.configured ? 'is-ok' : 'is-missing'}`}
+                        aria-hidden="true"
+                      />
+                      <span className="service-name">
+                        {copy.settings.azureLabel}
+                      </span>
+                      <span
+                        className={`service-state ${health.azure.configured ? 'is-ok' : 'is-missing'}`}
+                      >
+                        {health.azure.configured
+                          ? copy.settings.readyLabel
+                          : copy.settings.missingServiceLabel}
+                      </span>
+                    </div>
+                  </div>
+                ) : null}
+
+                {showSetup ? (
+                  <div className="setup-note" role="note">
+                    <strong>{copy.settings.setupTitle}</strong>
+                    <p>{copy.settings.setupBody}</p>
+                    <div className="setup-missing">
+                      <span>{copy.settings.missingVarsLabel}</span>
+                      {missingConfig.map((name) => (
+                        <code key={name}>{name}</code>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {showOffline ? (
+                  <div className="setup-note" role="note">
+                    <strong>{copy.settings.offlineTitle}</strong>
+                    <p>{copy.settings.offlineBody}</p>
+                  </div>
+                ) : null}
+
+                {health && missingConfig.length === 0 ? (
+                  <p className="settings-ok">{copy.settings.allReadyLabel}</p>
+                ) : null}
+
+                {!health && !healthOffline ? (
+                  <p className="section-hint">{copy.settings.checkingLabel}</p>
+                ) : null}
+              </section>
+
+              <section className="settings-section">
+                <h3>{copy.settings.aboutTitle}</h3>
+                <div className="about-card">
+                  <img src="/models/axolotl.png" alt="" draggable={false} />
+                  <p>{copy.settings.aboutBody}</p>
+                </div>
+                <p className="section-hint">{copy.settings.privacy}</p>
+                <a
+                  className="credit-link"
+                  href="https://mint.gg/free-vrm-3d-models"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {copy.scene.credit}
+                </a>
+              </section>
+            </div>
+          </aside>
+        </div>
+      ) : null}
+    </div>
+  );
+}

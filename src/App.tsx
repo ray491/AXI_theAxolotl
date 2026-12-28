@@ -63,6 +63,11 @@ function formatSeconds(ms: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
+function isDebugPath(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.pathname.replace(/\/+$/, '') === '/debug';
+}
+
 export default function App() {
   const [language, setLanguage] = useState<Language>(detectLanguage);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -80,7 +85,9 @@ export default function App() {
   const [accessInput, setAccessInput] = useState('');
   const [accessChecking, setAccessChecking] = useState(false);
   const [accessError, setAccessError] = useState<string | null>(null);
+  const [debugInput, setDebugInput] = useState('');
 
+  const debugMode = isDebugPath();
   const copy = COPY[language];
   const accessLocked =
     health !== null && health.access.configured && !hasAccessCode;
@@ -232,6 +239,47 @@ export default function App() {
     }
   }
 
+  async function runTurn(text: string, lang: Language): Promise<void> {
+    const abort = new AbortController();
+    turnAbortRef.current?.abort();
+    turnAbortRef.current = abort;
+
+    try {
+      appendMessage('user', text);
+      updatePhase('thinking');
+
+      const history = messagesRef.current.slice(-10);
+      const { reply } = await api.chat(history, lang, abort.signal);
+      if (abort.signal.aborted) return;
+
+      const cleanReply = reply.trim();
+      if (!cleanReply) {
+        throw new ApiError('openai_error', 502);
+      }
+
+      appendMessage('assistant', cleanReply);
+      updatePhase('speaking');
+
+      await speakReply(cleanReply, lang, abort.signal);
+      if (abort.signal.aborted) return;
+      if (turnAbortRef.current === abort) {
+        updatePhase('idle');
+      }
+    } catch (error) {
+      if (isAbortError(error)) return;
+
+      if (turnAbortRef.current === abort) {
+        abort.abort();
+        playerRef.current?.stop();
+        handleFailure(error);
+      }
+    } finally {
+      if (turnAbortRef.current === abort) {
+        turnAbortRef.current = null;
+      }
+    }
+  }
+
   async function finishListeningInternal(): Promise<void> {
     if (finishingRef.current) return;
     const recognizer = recognizerRef.current;
@@ -251,45 +299,7 @@ export default function App() {
     finishingRef.current = false;
     setCaption('');
 
-    const languageAtStart = languageRef.current;
-    const abort = new AbortController();
-    turnAbortRef.current?.abort();
-    turnAbortRef.current = abort;
-
-    try {
-      appendMessage('user', transcript);
-      updatePhase('thinking');
-
-      const history = messagesRef.current.slice(-10);
-      const { reply } = await api.chat(history, languageAtStart, abort.signal);
-      if (abort.signal.aborted) return;
-
-      const cleanReply = reply.trim();
-      if (!cleanReply) {
-        throw new ApiError('openai_error', 502);
-      }
-
-      appendMessage('assistant', cleanReply);
-      updatePhase('speaking');
-
-      await speakReply(cleanReply, languageAtStart, abort.signal);
-      if (abort.signal.aborted) return;
-      if (turnAbortRef.current === abort) {
-        updatePhase('idle');
-      }
-    } catch (error) {
-      if (isAbortError(error)) return;
-
-      if (turnAbortRef.current === abort) {
-        abort.abort();
-        playerRef.current?.stop();
-        handleFailure(error);
-      }
-    } finally {
-      if (turnAbortRef.current === abort) {
-        turnAbortRef.current = null;
-      }
-    }
+    await runTurn(transcript, languageRef.current);
   }
 
   function handlePressStart() {
@@ -503,6 +513,43 @@ export default function App() {
     handlePressEnd();
   }
 
+  function handleDebugSubmit(event: ReactFormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (accessLockedRef.current) {
+      setSettingsOpen(true);
+      return;
+    }
+
+    const text = debugInput.trim();
+    if (!text) return;
+
+    const current = phaseRef.current;
+    if (
+      current === 'requesting_mic' ||
+      current === 'recording' ||
+      current === 'transcribing' ||
+      current === 'thinking'
+    ) {
+      return;
+    }
+
+    if (current === 'speaking') {
+      abortActiveTurn();
+      setCaption('');
+    }
+
+    setDebugInput('');
+    setErrorCode(null);
+
+    try {
+      void getPlayer().unlock().catch(() => undefined);
+    } catch {
+      // Web Audio will be created again when there is something to play.
+    }
+
+    void runTurn(text, languageRef.current);
+  }
+
   endPressRef.current = handlePressEnd;
 
   useEffect(() => {
@@ -655,7 +702,10 @@ export default function App() {
   const showSetup = health !== null && missingConfig.length > 0;
   const showOffline = healthOffline && health === null;
   const needsAttention =
-    showSetup || showOffline || accessLocked || !browserSttSupported;
+    showSetup ||
+    showOffline ||
+    accessLocked ||
+    (!debugMode && !browserSttSupported);
   const stageCaption =
     caption ||
     (accessLocked
@@ -740,31 +790,37 @@ export default function App() {
             </p>
           ) : null}
 
-          <div className="ptt-row">
-            <span aria-hidden="true" />
-
-            <button
-              type="button"
-              className={pttClass}
-              aria-label={pttLabel}
-              aria-disabled={waiting ? 'true' : undefined}
-              aria-describedby="mic-hint"
-              onPointerDown={handlePointerDown}
-              onPointerUp={handlePointerUp}
-              onKeyDown={handleKeyDown}
-              onKeyUp={handleKeyUp}
-              onContextMenu={(event) => event.preventDefault()}
-            >
-              <span className="ptt-icon" aria-hidden="true">
-                {waiting ? (
-                  <span className="button-spinner" />
-                ) : (
-                  <MicIcon size={30} />
-                )}
-              </span>
-            </button>
-
-            <div className="talk-side">
+          {debugMode ? (
+            <form className="debug-form" onSubmit={handleDebugSubmit}>
+              <label className="debug-label" htmlFor="debug-input">
+                {copy.debug.label}
+              </label>
+              <div className="debug-row">
+                <input
+                  id="debug-input"
+                  className="debug-input"
+                  type="text"
+                  value={debugInput}
+                  onChange={(event) => {
+                    setDebugInput(event.target.value);
+                    if (errorCode) setErrorCode(null);
+                  }}
+                  placeholder={copy.debug.placeholder}
+                  autoComplete="off"
+                  enterKeyHint="send"
+                  aria-describedby="debug-hint"
+                  disabled={busy || accessLocked}
+                />
+                <button
+                  type="submit"
+                  className="debug-send"
+                  disabled={
+                    busy || accessLocked || debugInput.trim().length === 0
+                  }
+                >
+                  {copy.debug.send}
+                </button>
+              </div>
               {phase === 'speaking' ? (
                 <button
                   type="button"
@@ -775,13 +831,56 @@ export default function App() {
                   <span>{copy.mic.stop}</span>
                 </button>
               ) : null}
-            </div>
-          </div>
+              <p className="debug-hint" id="debug-hint">
+                {accessLocked ? copy.mic.lockedHint : copy.debug.hint}
+              </p>
+            </form>
+          ) : (
+            <>
+              <div className="ptt-row">
+                <span aria-hidden="true" />
 
-          <span className="ptt-label">{pttLabel}</span>
-          <p className="mic-hint" id="mic-hint">
-            {accessLocked ? copy.mic.lockedHint : copy.mic.hint}
-          </p>
+                <button
+                  type="button"
+                  className={pttClass}
+                  aria-label={pttLabel}
+                  aria-disabled={waiting ? 'true' : undefined}
+                  aria-describedby="mic-hint"
+                  onPointerDown={handlePointerDown}
+                  onPointerUp={handlePointerUp}
+                  onKeyDown={handleKeyDown}
+                  onKeyUp={handleKeyUp}
+                  onContextMenu={(event) => event.preventDefault()}
+                >
+                  <span className="ptt-icon" aria-hidden="true">
+                    {waiting ? (
+                      <span className="button-spinner" />
+                    ) : (
+                      <MicIcon size={30} />
+                    )}
+                  </span>
+                </button>
+
+                <div className="talk-side">
+                  {phase === 'speaking' ? (
+                    <button
+                      type="button"
+                      className="stop-button"
+                      onClick={handleStop}
+                    >
+                      <StopIcon />
+                      <span>{copy.mic.stop}</span>
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              <span className="ptt-label">{pttLabel}</span>
+              <p className="mic-hint" id="mic-hint">
+                {accessLocked ? copy.mic.lockedHint : copy.mic.hint}
+              </p>
+            </>
+          )}
         </div>
       </main>
 
@@ -973,22 +1072,24 @@ export default function App() {
                           : copy.settings.missingServiceLabel}
                       </span>
                     </div>
-                    <div className="service-row">
-                      <span
-                        className={`service-dot ${browserSttSupported ? 'is-ok' : 'is-missing'}`}
-                        aria-hidden="true"
-                      />
-                      <span className="service-name">
-                        {copy.settings.sttLabel}
-                      </span>
-                      <span
-                        className={`service-state ${browserSttSupported ? 'is-ok' : 'is-missing'}`}
-                      >
-                        {browserSttSupported
-                          ? copy.settings.readyLabel
-                          : copy.settings.unavailableLabel}
-                      </span>
-                    </div>
+                    {!debugMode ? (
+                      <div className="service-row">
+                        <span
+                          className={`service-dot ${browserSttSupported ? 'is-ok' : 'is-missing'}`}
+                          aria-hidden="true"
+                        />
+                        <span className="service-name">
+                          {copy.settings.sttLabel}
+                        </span>
+                        <span
+                          className={`service-state ${browserSttSupported ? 'is-ok' : 'is-missing'}`}
+                        >
+                          {browserSttSupported
+                            ? copy.settings.readyLabel
+                            : copy.settings.unavailableLabel}
+                        </span>
+                      </div>
+                    ) : null}
                     <div className="service-row">
                       <span
                         className={`service-dot ${health.tts.configured ? 'is-ok' : 'is-missing'}`}
@@ -1028,14 +1129,16 @@ export default function App() {
                   </div>
                 ) : null}
 
-                {!browserSttSupported ? (
+                {!debugMode && !browserSttSupported ? (
                   <div className="setup-note" role="note">
                     <strong>{copy.settings.sttUnsupportedTitle}</strong>
                     <p>{copy.settings.sttUnsupportedBody}</p>
                   </div>
                 ) : null}
 
-                {health && missingConfig.length === 0 && browserSttSupported ? (
+                {health &&
+                missingConfig.length === 0 &&
+                (debugMode || browserSttSupported) ? (
                   <p className="settings-ok">{copy.settings.allReadyLabel}</p>
                 ) : null}
 

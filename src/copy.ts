@@ -32,6 +32,12 @@ export interface Copy {
     locked: string;
     lockedHint: string;
   };
+  debug: {
+    label: string;
+    placeholder: string;
+    send: string;
+    hint: string;
+  };
   settings: {
     open: string;
     close: string;
@@ -115,6 +121,12 @@ export const COPY: Record<Language, Copy> = {
       hint: 'Mit Maus oder Finger halten und sprechen. Dein Browser erkennt die Sprache. Mit der Tastatur: Leertaste oder Eingabetaste.',
       locked: 'Zugangscode eingeben',
       lockedHint: 'Öffne die Einstellungen und gib den Zugangscode ein.',
+    },
+    debug: {
+      label: 'Text-Chat (Debug)',
+      placeholder: 'Schreib Axi eine Nachricht …',
+      send: 'Senden',
+      hint: 'Tippe eine Nachricht. Axi antwortet mit Stimme und bewegt den Mund.',
     },
     settings: {
       open: 'Einstellungen öffnen',
@@ -230,6 +242,12 @@ export const COPY: Record<Language, Copy> = {
       hint: 'Houd vast met je muis of vinger en praat. Je browser herkent de spraak. Met het toetsenbord: spatiebalk of Enter.',
       locked: 'Toegangscode invoeren',
       lockedHint: 'Open de instellingen en voer de toegangscode in.',
+    },
+    debug: {
+      label: 'Tekstchat (debug)',
+      placeholder: 'Typ een bericht voor Axi …',
+      send: 'Versturen',
+      hint: 'Typ een bericht. Axi antwoordt met stem en beweegt de mond.',
     },
     settings: {
       open: 'Instellingen openen',

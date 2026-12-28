@@ -1,5 +1,5 @@
-import { getConfig, type Language } from './config';
-import { AppError } from './errors';
+import { getConfig, type Language } from './config.js';
+import { AppError } from './errors.js';
 
 export interface ChatTurn {
   role: 'user' | 'assistant';

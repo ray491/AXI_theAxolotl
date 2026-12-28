@@ -7,12 +7,17 @@ import express, {
   type Request,
   type Response,
 } from 'express';
-import { createServer as createViteServer } from 'vite';
-import { synthesizeSpeech, recognizeSpeech } from './azure';
-import type { Language } from './config';
-import { getConfigStatus } from './config';
-import { AppError } from './errors';
-import { createReply, type ChatTurn } from './openai';
+import { synthesizeSpeech, recognizeSpeech } from './azure.js';
+import type { Language } from './config.js';
+import {
+  getConfig,
+  getConfigStatus,
+  getRateLimitSettings,
+  getTrustProxy,
+} from './config.js';
+import { AppError } from './errors.js';
+import { createReply, type ChatTurn } from './openai.js';
+import { createRateLimiter, requireAccess } from './security.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, '..', 'dist');
@@ -22,7 +27,15 @@ const port = Number.parseInt(process.env.PORT ?? '3000', 10) || 3000;
 
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json({ limit: '64kb' }));
+
+const trustProxy = getTrustProxy();
+if (trustProxy !== undefined) {
+  app.set('trust proxy', trustProxy);
+}
+
+const rateLimitSettings = getRateLimitSettings();
+const rateLimit = createRateLimiter(rateLimitSettings);
+const jsonBody = express.json({ limit: '64kb' });
 
 function parseLanguage(value: unknown): Language {
   if (value === 'de' || value === 'nl') return value;
@@ -76,13 +89,22 @@ function getHeader(req: Request, name: string): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
+// Health and setup status are public. Every route that can spend credits
+// is rate-limited first, then requires the shared access code.
 app.get('/api/health', (_req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, ...getConfigStatus() });
 });
 
+app.get('/api/access', rateLimit, requireAccess, (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true });
+});
+
 app.post(
   '/api/transcribe',
+  rateLimit,
+  requireAccess,
   express.raw({
     type: ['audio/wav', 'audio/x-wav', 'application/octet-stream'],
     limit: '8mb',
@@ -105,30 +127,42 @@ app.post(
   },
 );
 
-app.post('/api/chat', async (req: Request, res: Response) => {
-  const body = (req.body ?? {}) as { language?: unknown; messages?: unknown };
-  const language = parseLanguage(body.language);
-  const messages = normalizeHistory(body.messages);
-  const reply = await createReply(language, messages);
-  res.json({ reply });
-});
+app.post(
+  '/api/chat',
+  rateLimit,
+  requireAccess,
+  jsonBody,
+  async (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as { language?: unknown; messages?: unknown };
+    const language = parseLanguage(body.language);
+    const messages = normalizeHistory(body.messages);
+    const reply = await createReply(language, messages);
+    res.json({ reply });
+  },
+);
 
-app.post('/api/speak', async (req: Request, res: Response) => {
-  const body = (req.body ?? {}) as { language?: unknown; text?: unknown };
-  const language = parseLanguage(body.language);
+app.post(
+  '/api/speak',
+  rateLimit,
+  requireAccess,
+  jsonBody,
+  async (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as { language?: unknown; text?: unknown };
+    const language = parseLanguage(body.language);
 
-  if (typeof body.text !== 'string') {
-    throw new AppError(400, 'invalid_request');
-  }
+    if (typeof body.text !== 'string') {
+      throw new AppError(400, 'invalid_request');
+    }
 
-  const text = body.text.trim();
-  if (!text || text.length > 1200) {
-    throw new AppError(400, 'invalid_request');
-  }
+    const text = body.text.trim();
+    if (!text || text.length > 1200) {
+      throw new AppError(400, 'invalid_request');
+    }
 
-  const speech = await synthesizeSpeech(text, language);
-  res.json(speech);
-});
+    const speech = await synthesizeSpeech(text, language);
+    res.json(speech);
+  },
+);
 
 app.use('/api', (_req: Request, res: Response) => {
   res.status(404).json({ error: 'not_found' });
@@ -151,6 +185,9 @@ if (isProduction) {
     .map((host) => host.trim())
     .filter(Boolean);
 
+  // Vite is a development-only dependency. Keep it out of the production
+  // import graph so `npm start` works after `npm ci --omit=dev`.
+  const { createServer: createViteServer } = await import('vite');
   const vite = await createViteServer({
     server: {
       middlewareMode: true,
@@ -198,7 +235,16 @@ app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
 });
 
 httpServer.listen(port, '0.0.0.0', () => {
+  const accessConfigured = Boolean(getConfig().access.code);
   console.log(
     `[axi] listening on http://localhost:${port} (${isProduction ? 'production' : 'development'})`,
+  );
+  console.log(
+    accessConfigured
+      ? '[axi] access check: on (shared access code required)'
+      : '[axi] access check: blocked (set AXI_ACCESS_CODE to enable voice and chat)',
+  );
+  console.log(
+    `[axi] rate limit: ${rateLimitSettings.max} requests per ${rateLimitSettings.windowSeconds}s per IP`,
   );
 });

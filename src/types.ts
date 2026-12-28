@@ -44,6 +44,7 @@ export interface SpeechClip {
 
 export interface HealthResponse {
   ok: boolean;
+  access: { configured: boolean; missing: string[] };
   openai: { configured: boolean; missing: string[] };
   azure: { configured: boolean; missing: string[] };
 }

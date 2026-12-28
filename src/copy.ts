@@ -14,6 +14,7 @@ export interface Copy {
     credit: string;
     listeningCaption: string;
     greeting: string;
+    lockedCaption: string;
   };
   conversation: {
     clear: string;
@@ -28,12 +29,23 @@ export interface Copy {
     speaking: string;
     stop: string;
     hint: string;
+    locked: string;
+    lockedHint: string;
   };
   settings: {
     open: string;
     close: string;
     eyebrow: string;
     title: string;
+    accessTitle: string;
+    accessLabel: string;
+    accessPlaceholder: string;
+    accessHint: string;
+    accessSave: string;
+    accessChecking: string;
+    accessActive: string;
+    accessClear: string;
+    accessServiceLabel: string;
     languageTitle: string;
     languageHint: string;
     conversationTitle: string;
@@ -81,6 +93,8 @@ export const COPY: Record<Language, Copy> = {
       credit: 'Axolotl: Polygonal Mind · CC0',
       listeningCaption: 'Ich höre zu …',
       greeting: 'Hallo, ich bin Axi.',
+      lockedCaption:
+        'Dieser Axi ist privat. Gib in den Einstellungen den Zugangscode ein.',
     },
     conversation: {
       clear: 'Neu anfangen',
@@ -95,12 +109,24 @@ export const COPY: Record<Language, Copy> = {
       speaking: 'Gedrückt halten, um zu unterbrechen',
       stop: 'Stopp',
       hint: 'Mit Maus oder Finger halten. Mit der Tastatur: Leertaste oder Eingabetaste.',
+      locked: 'Zugangscode eingeben',
+      lockedHint: 'Öffne die Einstellungen und gib den Zugangscode ein.',
     },
     settings: {
       open: 'Einstellungen öffnen',
       close: 'Einstellungen schließen',
       eyebrow: 'Dein Zuhause',
       title: 'Einstellungen',
+      accessTitle: 'Zugang',
+      accessLabel: 'Zugangscode',
+      accessPlaceholder: 'Code eingeben',
+      accessHint:
+        'Der Server braucht diesen Code, bevor er Azure oder OpenAI nutzt. Der Code bleibt in diesem Browser.',
+      accessSave: 'Speichern',
+      accessChecking: 'Wird geprüft …',
+      accessActive: 'Zugang ist aktiv.',
+      accessClear: 'Code entfernen',
+      accessServiceLabel: 'Zugang',
       languageTitle: 'Sprache',
       languageHint: 'Ein Sprachwechsel startet ein neues Gespräch.',
       conversationTitle: 'Gespräch',
@@ -113,7 +139,8 @@ export const COPY: Record<Language, Copy> = {
       missingServiceLabel: 'Fehlt',
       checkingLabel: 'Verbindung wird geprüft …',
       setupTitle: 'Fast fertig',
-      setupBody: 'Trage die fehlenden Werte in die Datei .env ein und starte den Server neu.',
+      setupBody:
+        'Trage die fehlenden Werte in die Datei .env ein und starte den Server neu.',
       offlineTitle: 'Server nicht erreichbar',
       offlineBody: 'Starte den Server mit npm run dev und lade die Seite neu.',
       missingVarsLabel: 'Es fehlt:',
@@ -125,6 +152,8 @@ export const COPY: Record<Language, Copy> = {
         'Gespräche bleiben nur in diesem Browser. Sprache geht an Azure, Texte an deinen OpenAI-Endpunkt.',
     },
     errors: {
+      access_required:
+        'Für Axi ist ein Zugangscode nötig. Öffne die Einstellungen und gib den Code ein.',
       mic_denied:
         'Der Mikrofonzugriff wurde nicht erlaubt. Erlaube ihn im Browser und versuch es noch einmal.',
       mic_missing: 'Ich finde kein Mikrofon. Prüfe, ob eines angeschlossen ist.',
@@ -135,7 +164,7 @@ export const COPY: Record<Language, Copy> = {
         'Das war zu kurz. Halte den Knopf gedrückt und sprich einen ganzen Satz.',
       no_speech: 'Ich habe nichts verstanden. Versuch es bitte noch einmal.',
       not_configured:
-        'Der Server ist noch nicht eingerichtet. Trage die Schlüssel in der .env-Datei ein und starte den Server neu.',
+        'Der Server ist noch nicht vollständig eingerichtet. Trage die fehlenden Werte in der .env-Datei ein und starte den Server neu.',
       openai_auth:
         'Der OpenAI-Schlüssel wurde abgelehnt. Prüfe OPENAI_API_KEY in der .env-Datei.',
       rate_limited:
@@ -178,6 +207,8 @@ export const COPY: Record<Language, Copy> = {
       credit: 'Axolotl: Polygonal Mind · CC0',
       listeningCaption: 'Ik luister …',
       greeting: 'Hallo, ik ben Axi.',
+      lockedCaption:
+        'Deze Axi is privé. Voer in de instellingen de toegangscode in.',
     },
     conversation: {
       clear: 'Opnieuw beginnen',
@@ -192,12 +223,24 @@ export const COPY: Record<Language, Copy> = {
       speaking: 'Ingedrukt houden om te onderbreken',
       stop: 'Stop',
       hint: 'Houd vast met je muis of vinger. Met het toetsenbord: spatiebalk of Enter.',
+      locked: 'Toegangscode invoeren',
+      lockedHint: 'Open de instellingen en voer de toegangscode in.',
     },
     settings: {
       open: 'Instellingen openen',
       close: 'Instellingen sluiten',
       eyebrow: 'Jouw huisje',
       title: 'Instellingen',
+      accessTitle: 'Toegang',
+      accessLabel: 'Toegangscode',
+      accessPlaceholder: 'Code invoeren',
+      accessHint:
+        'De server heeft deze code nodig voordat hij Azure of OpenAI gebruikt. De code blijft in deze browser.',
+      accessSave: 'Opslaan',
+      accessChecking: 'Wordt gecontroleerd …',
+      accessActive: 'Toegang is actief.',
+      accessClear: 'Code verwijderen',
+      accessServiceLabel: 'Toegang',
       languageTitle: 'Taal',
       languageHint: 'Als je van taal wisselt, begint een nieuw gesprek.',
       conversationTitle: 'Gesprek',
@@ -210,7 +253,8 @@ export const COPY: Record<Language, Copy> = {
       missingServiceLabel: 'Ontbreekt',
       checkingLabel: 'Verbinding wordt gecontroleerd …',
       setupTitle: 'Bijna klaar',
-      setupBody: 'Zet de ontbrekende waarden in het .env-bestand en start de server opnieuw.',
+      setupBody:
+        'Zet de ontbrekende waarden in het .env-bestand en start de server opnieuw.',
       offlineTitle: 'Server niet bereikbaar',
       offlineBody: 'Start de server met npm run dev en laad de pagina opnieuw.',
       missingVarsLabel: 'Nog nodig:',
@@ -222,6 +266,8 @@ export const COPY: Record<Language, Copy> = {
         'Gesprekken blijven alleen in deze browser. Spraak gaat naar Azure, teksten naar je OpenAI-endpoint.',
     },
     errors: {
+      access_required:
+        'Voor Axi is een toegangscode nodig. Open de instellingen en voer de code in.',
       mic_denied:
         'De microfoon is niet toegestaan. Sta toegang toe in je browser en probeer het opnieuw.',
       mic_missing:
@@ -233,7 +279,7 @@ export const COPY: Record<Language, Copy> = {
         'Dat was te kort. Houd de knop ingedrukt en spreek een hele zin.',
       no_speech: 'Ik heb niets verstaan. Probeer het nog eens.',
       not_configured:
-        'De server is nog niet ingesteld. Zet de sleutels in het .env-bestand en start de server opnieuw.',
+        'De server is nog niet volledig ingesteld. Zet de ontbrekende waarden in het .env-bestand en start de server opnieuw.',
       openai_auth:
         'De OpenAI-sleutel is geweigerd. Controleer OPENAI_API_KEY in het .env-bestand.',
       rate_limited:

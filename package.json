@@ -6,8 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server/index.ts",
-    "build": "tsc --noEmit && vite build",
-    "start": "tsx server/index.ts --prod",
+    "build": "tsc --noEmit && vite build && tsc -p tsconfig.server.json",
+    "start": "node dist-server/index.js --prod",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

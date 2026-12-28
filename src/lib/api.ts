@@ -5,6 +5,41 @@ import type {
   SpeechClip,
 } from '../types';
 
+const ACCESS_STORAGE_KEY = 'axi.access-code.v1';
+
+function readStoredAccessCode(): string {
+  try {
+    return window.localStorage.getItem(ACCESS_STORAGE_KEY)?.trim() ?? '';
+  } catch {
+    return '';
+  }
+}
+
+let accessCode = typeof window === 'undefined' ? '' : readStoredAccessCode();
+
+export function getAccessCode(): string {
+  return accessCode;
+}
+
+export function storeAccessCode(value: string): void {
+  accessCode = value.trim();
+  try {
+    window.localStorage.setItem(ACCESS_STORAGE_KEY, accessCode);
+  } catch {
+    // Storage can be blocked (for example in strict private mode). The code
+    // still works for this page load.
+  }
+}
+
+export function clearAccessCode(): void {
+  accessCode = '';
+  try {
+    window.localStorage.removeItem(ACCESS_STORAGE_KEY);
+  } catch {
+    // Nothing to clear when storage is unavailable.
+  }
+}
+
 export class ApiError extends Error {
   readonly code: string;
   readonly status: number;
@@ -28,11 +63,39 @@ export function isAbortError(error: unknown): boolean {
   );
 }
 
-async function request<T>(url: string, init: RequestInit): Promise<T> {
+function withAccessHeader(
+  headers: HeadersInit | undefined,
+  code: string,
+): HeadersInit | undefined {
+  if (!code) return headers;
+
+  const next: Record<string, string> = {};
+  if (headers instanceof Headers) {
+    headers.forEach((value, key) => {
+      next[key] = value;
+    });
+  } else if (Array.isArray(headers)) {
+    for (const [key, value] of headers) next[key] = value;
+  } else if (headers) {
+    Object.assign(next, headers);
+  }
+  next['X-Axi-Access-Code'] = code;
+  return next;
+}
+
+async function request<T>(
+  url: string,
+  init: RequestInit,
+  accessOverride?: string,
+): Promise<T> {
   let response: Response;
+  const code = accessOverride ?? accessCode;
 
   try {
-    response = await fetch(url, init);
+    response = await fetch(url, {
+      ...init,
+      headers: withAccessHeader(init.headers, code),
+    });
   } catch (error) {
     if (isAbortError(error)) throw error;
     throw new ApiError('network', 0);
@@ -47,11 +110,12 @@ async function request<T>(url: string, init: RequestInit): Promise<T> {
 
   if (!response.ok) {
     const data = payload as { error?: unknown; missing?: unknown } | null;
-    const code = typeof data?.error === 'string' ? data.error : 'server_error';
+    const errorCode =
+      typeof data?.error === 'string' ? data.error : 'server_error';
     const missing = Array.isArray(data?.missing)
       ? data.missing.filter((item): item is string => typeof item === 'string')
       : undefined;
-    throw new ApiError(code, response.status, missing);
+    throw new ApiError(errorCode, response.status, missing);
   }
 
   if (payload === null) {
@@ -68,6 +132,18 @@ export const api = {
       cache: 'no-store',
       signal,
     });
+  },
+
+  checkAccess(code: string, signal?: AbortSignal): Promise<{ ok: true }> {
+    return request<{ ok: true }>(
+      '/api/access',
+      {
+        method: 'GET',
+        cache: 'no-store',
+        signal,
+      },
+      code,
+    );
   },
 
   transcribe(

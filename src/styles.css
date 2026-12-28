@@ -816,6 +816,113 @@ button {
   color: var(--ink-mute);
 }
 
+.access-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.access-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink-soft);
+}
+
+.access-row {
+  width: 100%;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.access-input {
+  flex: 1;
+  min-width: 0;
+  appearance: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #fffdf8;
+  color: var(--ink-strong);
+  font: inherit;
+  font-size: 0.9rem;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.access-input::placeholder {
+  color: var(--ink-mute);
+}
+
+.access-input:focus {
+  outline: none;
+  border-color: var(--ink-soft);
+  box-shadow: 0 0 0 3px rgba(17, 52, 50, 0.12);
+}
+
+.access-input:disabled {
+  opacity: 0.6;
+}
+
+.access-submit {
+  appearance: none;
+  flex: none;
+  border: 1px solid var(--ink);
+  border-radius: 12px;
+  padding: 10px 14px;
+  background: var(--ink);
+  color: var(--cream);
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.access-submit:hover:not(:disabled) {
+  background: var(--ink-strong);
+  border-color: var(--ink-strong);
+}
+
+.access-submit:focus-visible {
+  outline: 2px solid var(--coral-deep);
+  outline-offset: 2px;
+}
+
+.access-submit:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.access-current {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.access-message {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  font-weight: 600;
+}
+
+.access-message.is-ok {
+  color: #266e51;
+}
+
+.access-message.is-error {
+  color: #a13d2c;
+}
+
 .lang-switch {
   width: 100%;
   display: grid;
@@ -1366,6 +1473,10 @@ button {
   .settings-body {
     padding: 16px 18px 26px;
     gap: 18px;
+  }
+
+  .access-input {
+    font-size: 1rem;
   }
 
   .settings-section + .settings-section {

@@ -110,6 +110,10 @@ Content-Type: application/json
 
 Reference: [Cohere Compatibility API](https://docs.cohere.com/docs/compatibility-api)
 
+## Text chat for testing (`/debug`)
+
+Open `/debug` on the running app, for example `http://localhost:3000/debug` or `https://axi-axolotl-baurxz.freebuff.site/debug`. Instead of the microphone button, the page shows a text field and a Send button. Type a message and press Enter or Send. Axi still calls `/api/chat` and speaks each reply with Edge TTS, so the voice and mouth movement stay active. The access code and rate limits apply as on the main page. The microphone is not used on `/debug`.
+
 ## Access check and rate limits
 
 Every route that calls the chat endpoint or the speech output proxy needs the shared access code. The browser sends it in the `X-Axi-Access-Code` header on protected API calls. `/api/health` stays public and reports setup status without secrets. Speech recognition runs in the browser before the access check and does not call this server.
@@ -253,7 +257,7 @@ wrangler.jsonc   Local Worker test configuration
 dist-server/     Compiled Node server output from `npm run build` (generated)
 worker-dist/     Bundled Worker output from `npm run build` (generated)
 src/
-  App.tsx        Push-to-talk state, settings panel, conversation, API calls
+  App.tsx        Push-to-talk state, text chat on /debug, settings panel, conversation, API calls
   components/    Three.js cottage scene, Axi avatar, and icons
   lib/           Browser speech recognizer, audio player, API client, sentence splitter
   copy.ts        German and Dutch interface text
@@ -271,7 +275,7 @@ public/
 - The browser stores the access code in `localStorage`. Tell users to remove it on shared computers.
 - The server does not store conversations. Audio is handled by the browser's speech service, transcripts plus replies go to Cohere (or your configured endpoint), and reply sentences go to Edge TTS for speech.
 - Edge TTS voices are free online voices. If you change `EDGE_VOICE_DE` or `EDGE_VOICE_NL`, check that the voice exists for that language.
-- The app is push-to-talk only. It does not listen continuously.
+- The main page is push-to-talk only. It does not listen continuously. The `/debug` page uses text input instead of the microphone and still speaks the replies.
 - The cottage room is built in Three.js from simple shapes and runtime-drawn textures. It needs no extra image files.
 - The main screen shows only Axi, the status chip, captions, and the talk button. Everything else is in Settings.
 - Axi's answer length is limited to three short sentences in the system prompt. The browser speaks up to six sentence chunks.

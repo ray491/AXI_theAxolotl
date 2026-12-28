@@ -8,7 +8,7 @@ The app uses:
 
 - **Three.js** to render the free CC0 Mint.gg axolotl in a 3D cottage room.
 - **Browser speech recognition** (the Web Speech API) for free speech-to-text in German and Dutch. It needs no API key.
-- **Cohere's OpenAI-compatible Chat Completions endpoint** for Axi's replies. The default model is `command-a-plus-05-2026`.
+- **Cohere's OpenAI-compatible Chat Completions endpoint** for Axi's replies. The default model is `command-a-03-2025` (Command A).
 - **Edge TTS** for free text-to-speech in German and Dutch. It needs no API key.
 - **Edge word timing** to move Axi's five vowel mouth shapes. If no timing arrives, the browser moves the mouth from the audio volume.
 - A small **server** that keeps the Cohere API key off the browser. Local use runs it on Node/Express; publishing on **Freebuff Sites** runs the same routes in a Cloudflare Worker.
@@ -84,7 +84,7 @@ The default provider is Cohere. Cohere supports the OpenAI Chat Completions prot
 Defaults:
 
 - Base URL: `https://api.cohere.ai/compatibility/v1`
-- Model: `command-a-plus-05-2026` (Command A+ supports German and Dutch)
+- Model: `command-a-03-2025` (Command A supports German and Dutch and gives fast replies for voice chat)
 - API key: your Cohere API key in `OPENAI_API_KEY`
 
 The server sends a standard Chat Completions request:
@@ -105,7 +105,7 @@ Content-Type: application/json
 
 - `OPENAI_BASE_URL` defaults to `https://api.cohere.ai/compatibility/v1`. Set it to use another OpenAI-compatible endpoint, for example `https://api.openai.com/v1`.
 - If `OPENAI_BASE_URL` already ends with `/chat/completions`, the server uses it as given.
-- `OPENAI_MODEL` defaults to `command-a-plus-05-2026`. Set it to another model your endpoint supports.
+- `OPENAI_MODEL` defaults to `command-a-03-2025`. Set it to another model your endpoint supports.
 - The server reads the reply from `choices[0].message.content` (string or text parts).
 
 Reference: [Cohere Compatibility API](https://docs.cohere.com/docs/compatibility-api)
@@ -134,7 +134,7 @@ Copy `.env.example` to `.env`.
 | `TRUST_PROXY` | No | unset | Set to `1` when one reverse proxy is in front, so the limiter sees real visitor IPs. |
 | `OPENAI_API_KEY` | Yes | — | Cohere API key (or the key for your OpenAI-compatible endpoint). Used only on the server. |
 | `OPENAI_BASE_URL` | No | `https://api.cohere.ai/compatibility/v1` | Base URL of the chat endpoint. `OPENAI_API_BASE_URL` is accepted as an alias. |
-| `OPENAI_MODEL` | No | `command-a-plus-05-2026` | Model name sent to your endpoint. Set this to the model you want to use. |
+| `OPENAI_MODEL` | No | `command-a-03-2025` | Model name sent to your endpoint. Set this to the model you want to use. |
 | `EDGE_VOICE_DE` | No | `de-DE-TanjaNeural` | German Edge TTS voice. No key is needed. |
 | `EDGE_VOICE_NL` | No | `nl-NL-FennaNeural` | Dutch Edge TTS voice. No key is needed. |
 | `PORT` | No | `3000` | Port for the Express server. |
@@ -194,7 +194,7 @@ On a phone, the Sites panel is the easiest place to enter keys. The value is typ
 | `AXI_ACCESS_CODE` | Yes | A long random code you share with friends. They type it in Settings on first visit. Use a password generator or at least 24 random characters. |
 | `OPENAI_API_KEY` | Yes | Your Cohere API key. |
 | `OPENAI_BASE_URL` | No | Default: `https://api.cohere.ai/compatibility/v1`. Set this if you use another OpenAI-compatible endpoint. |
-| `OPENAI_MODEL` | No | Default: `command-a-plus-05-2026`. |
+| `OPENAI_MODEL` | No | Default: `command-a-03-2025`. |
 | `EDGE_VOICE_DE` | No | Default: `de-DE-TanjaNeural`. |
 | `EDGE_VOICE_NL` | No | Default: `nl-NL-FennaNeural`. |
 | `AXI_RATE_LIMIT_MAX` | No | Default: `60` protected requests per IP in each window. |

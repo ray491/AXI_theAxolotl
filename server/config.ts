@@ -27,8 +27,8 @@ export function getConfig(env: RuntimeEnv) {
   const openaiBaseUrl =
     clean(env.OPENAI_BASE_URL) ||
     clean(env.OPENAI_API_BASE_URL) ||
-    'https://api.openai.com/v1';
-  const openaiModel = clean(env.OPENAI_MODEL) || 'gpt-4o-mini';
+    'https://api.cohere.ai/compatibility/v1';
+  const openaiModel = clean(env.OPENAI_MODEL) || 'command-a-plus-05-2026';
 
   // Edge TTS is free and needs no key. These are its German and Dutch voices.
   const ttsVoiceDe = clean(env.EDGE_VOICE_DE) || 'de-DE-TanjaNeural';

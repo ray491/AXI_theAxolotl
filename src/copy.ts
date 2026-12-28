@@ -125,7 +125,7 @@ export const COPY: Record<Language, Copy> = {
       accessLabel: 'Zugangscode',
       accessPlaceholder: 'Code eingeben',
       accessHint:
-        'Der Server braucht diesen Code, bevor er OpenAI oder Edge TTS nutzt. Der Code bleibt in diesem Browser.',
+        'Der Server braucht diesen Code, bevor er Cohere oder Edge TTS nutzt. Der Code bleibt in diesem Browser.',
       accessSave: 'Speichern',
       accessChecking: 'Wird geprüft …',
       accessActive: 'Zugang ist aktiv.',
@@ -137,7 +137,7 @@ export const COPY: Record<Language, Copy> = {
       conversationNote: 'Dein Verlauf bleibt nur in diesem Browser.',
       conversationEmpty: 'Noch keine Nachrichten.',
       connectionTitle: 'Verbindung',
-      openaiLabel: 'OpenAI',
+      openaiLabel: 'Cohere',
       sttLabel: 'Spracherkennung (Browser)',
       ttsLabel: 'Edge TTS (kostenlos)',
       readyLabel: 'Bereit',
@@ -158,7 +158,7 @@ export const COPY: Record<Language, Copy> = {
       aboutBody:
         'Axi ist ein kleiner Axolotl mit einer Vorliebe für Zauberhüte und gute Gespräche. Er wohnt in diesem Cottage und hört dir gern zu.',
       privacy:
-        'Gespräche bleiben nur in diesem Browser. Sprache erkennt die Spracherkennung deines Browsers (Google in Chrome, Microsoft in Edge, Apple in Safari). Texte gehen an OpenAI und für die Sprachausgabe an Edge TTS.',
+        'Gespräche bleiben nur in diesem Browser. Sprache erkennt die Spracherkennung deines Browsers (Google in Chrome, Microsoft in Edge, Apple in Safari). Texte gehen an Cohere und für die Sprachausgabe an Edge TTS.',
     },
     errors: {
       access_required:
@@ -178,7 +178,7 @@ export const COPY: Record<Language, Copy> = {
       not_configured:
         'Axi ist noch nicht vollständig eingerichtet. Lokal fehlen Werte in der .env-Datei. Auf Freebuff fehlen Werte unter Sites → Secrets.',
       openai_auth:
-        'Der OpenAI-Schlüssel wurde abgelehnt. Prüfe OPENAI_API_KEY in der .env-Datei oder unter Sites → Secrets.',
+        'Der Cohere-Schlüssel wurde abgelehnt. Prüfe OPENAI_API_KEY in der .env-Datei oder unter Sites → Secrets.',
       rate_limited:
         'Gerade sind zu viele Anfragen unterwegs. Warte kurz und versuch es noch einmal.',
       timeout: 'Das hat zu lange gedauert. Versuch es bitte noch einmal.',
@@ -186,7 +186,7 @@ export const COPY: Record<Language, Copy> = {
       tts_error:
         'Die kostenlose Sprachausgabe (Edge TTS) hat nicht geantwortet. Versuch es bitte noch einmal.',
       openai_error:
-        'Der OpenAI-Endpunkt hat keine Antwort geliefert. Prüfe OPENAI_MODEL und OPENAI_BASE_URL.',
+        'Der Cohere-Endpunkt hat keine Antwort geliefert. Prüfe OPENAI_MODEL und OPENAI_BASE_URL.',
       generic: 'Etwas ist schiefgelaufen. Versuch es bitte noch einmal.',
     },
   },
@@ -240,7 +240,7 @@ export const COPY: Record<Language, Copy> = {
       accessLabel: 'Toegangscode',
       accessPlaceholder: 'Code invoeren',
       accessHint:
-        'De server heeft deze code nodig voordat hij OpenAI of Edge TTS gebruikt. De code blijft in deze browser.',
+        'De server heeft deze code nodig voordat hij Cohere of Edge TTS gebruikt. De code blijft in deze browser.',
       accessSave: 'Opslaan',
       accessChecking: 'Wordt gecontroleerd …',
       accessActive: 'Toegang is actief.',
@@ -252,7 +252,7 @@ export const COPY: Record<Language, Copy> = {
       conversationNote: 'Je gesprek blijft alleen in deze browser.',
       conversationEmpty: 'Nog geen berichten.',
       connectionTitle: 'Verbinding',
-      openaiLabel: 'OpenAI',
+      openaiLabel: 'Cohere',
       sttLabel: 'Spraakherkenning (browser)',
       ttsLabel: 'Edge TTS (gratis)',
       readyLabel: 'Klaar',
@@ -273,7 +273,7 @@ export const COPY: Record<Language, Copy> = {
       aboutBody:
         'Axi is een kleine axolotl die houdt van tovenaarshoeden en goede gesprekken. Hij woont in dit huisje en luistert graag naar je.',
       privacy:
-        'Gesprekken blijven alleen in deze browser. Spraak wordt herkend door de spraakherkenning van je browser (Google in Chrome, Microsoft in Edge, Apple in Safari). Teksten gaan naar OpenAI en voor de stem naar Edge TTS.',
+        'Gesprekken blijven alleen in deze browser. Spraak wordt herkend door de spraakherkenning van je browser (Google in Chrome, Microsoft in Edge, Apple in Safari). Teksten gaan naar Cohere en voor de stem naar Edge TTS.',
     },
     errors: {
       access_required:
@@ -294,7 +294,7 @@ export const COPY: Record<Language, Copy> = {
       not_configured:
         'Axi is nog niet volledig ingesteld. Lokaal ontbreken waarden in het .env-bestand. Op Freebuff ontbreken waarden onder Sites → Secrets.',
       openai_auth:
-        'De OpenAI-sleutel is geweigerd. Controleer OPENAI_API_KEY in het .env-bestand of onder Sites → Secrets.',
+        'De Cohere-sleutel is geweigerd. Controleer OPENAI_API_KEY in het .env-bestand of onder Sites → Secrets.',
       rate_limited:
         'Er zijn even te veel aanvragen. Wacht heel even en probeer het opnieuw.',
       timeout: 'Dat duurde te lang. Probeer het nog eens.',
@@ -302,7 +302,7 @@ export const COPY: Record<Language, Copy> = {
       tts_error:
         'De gratis stem (Edge TTS) gaf geen antwoord. Probeer het nog eens.',
       openai_error:
-        'Het OpenAI-endpoint gaf geen antwoord. Controleer OPENAI_MODEL en OPENAI_BASE_URL.',
+        'Het Cohere-endpoint gaf geen antwoord. Controleer OPENAI_MODEL en OPENAI_BASE_URL.',
       generic: 'Er ging iets mis. Probeer het nog eens.',
     },
   },

@@ -2,6 +2,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type FormEvent as ReactFormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
@@ -15,7 +16,14 @@ import {
   StopIcon,
 } from './components/Icons';
 import { COPY } from './copy';
-import { api, ApiError, isAbortError } from './lib/api';
+import {
+  api,
+  ApiError,
+  clearAccessCode,
+  getAccessCode,
+  isAbortError,
+  storeAccessCode,
+} from './lib/api';
 import { MicRecorder, RecorderError, type RecordingResult } from './lib/recorder';
 import { SpeechPlayer } from './lib/player';
 import { splitForSpeech } from './lib/text';
@@ -76,8 +84,16 @@ export default function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthOffline, setHealthOffline] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [hasAccessCode, setHasAccessCode] = useState(
+    () => getAccessCode().length > 0,
+  );
+  const [accessInput, setAccessInput] = useState('');
+  const [accessChecking, setAccessChecking] = useState(false);
+  const [accessError, setAccessError] = useState<string | null>(null);
 
   const copy = COPY[language];
+  const accessLocked =
+    health !== null && health.access.configured && !hasAccessCode;
   const copyRef = useRef(copy);
   const languageRef = useRef<Language>(language);
   const phaseRef = useRef<Phase>('idle');
@@ -92,8 +108,13 @@ export default function App() {
   const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
   const settingsCloseRef = useRef<HTMLButtonElement | null>(null);
   const historyRef = useRef<HTMLOListElement | null>(null);
+  const accessInputRef = useRef<HTMLInputElement | null>(null);
+  const accessCheckAbortRef = useRef<AbortController | null>(null);
+  const autoOpenedAccessRef = useRef(false);
+  const accessLockedRef = useRef(false);
 
   copyRef.current = copy;
+  accessLockedRef.current = accessLocked;
 
   const updatePhase = (next: Phase) => {
     phaseRef.current = next;
@@ -142,6 +163,14 @@ export default function App() {
 
     if (!(code in copyRef.current.errors)) {
       code = 'generic';
+    }
+
+    if (error instanceof ApiError && error.code === 'access_required') {
+      clearAccessCode();
+      setHasAccessCode(false);
+      setAccessInput('');
+      setAccessError(copyRef.current.errors.access_required);
+      setSettingsOpen(true);
     }
 
     pressingRef.current = false;
@@ -279,6 +308,11 @@ export default function App() {
   }
 
   function handlePressStart() {
+    if (accessLockedRef.current) {
+      setSettingsOpen(true);
+      return;
+    }
+
     const current = phaseRef.current;
     if (
       current === 'requesting_mic' ||
@@ -363,6 +397,52 @@ export default function App() {
     setCaption('');
   }
 
+  async function handleAccessSubmit(event: ReactFormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const code = accessInput.trim();
+    if (!code || accessChecking) return;
+
+    accessCheckAbortRef.current?.abort();
+    const controller = new AbortController();
+    accessCheckAbortRef.current = controller;
+    setAccessChecking(true);
+    setAccessError(null);
+
+    try {
+      await api.checkAccess(code, controller.signal);
+      if (controller.signal.aborted) return;
+
+      storeAccessCode(code);
+      setHasAccessCode(true);
+      setAccessInput('');
+      if (errorCode === 'access_required') {
+        setErrorCode(null);
+        if (phaseRef.current === 'error') updatePhase('idle');
+      }
+    } catch (error) {
+      if (isAbortError(error)) return;
+      const errorName = error instanceof ApiError ? error.code : 'generic';
+      setAccessError(
+        copyRef.current.errors[errorName] ?? copyRef.current.errors.generic,
+      );
+    } finally {
+      if (accessCheckAbortRef.current === controller) {
+        accessCheckAbortRef.current = null;
+        setAccessChecking(false);
+      }
+    }
+  }
+
+  function handleAccessClear() {
+    accessCheckAbortRef.current?.abort();
+    accessCheckAbortRef.current = null;
+    clearAccessCode();
+    setHasAccessCode(false);
+    setAccessInput('');
+    setAccessError(null);
+    setAccessChecking(false);
+  }
+
   function handleLanguageChange(next: Language) {
     if (next === languageRef.current) return;
 
@@ -438,6 +518,14 @@ export default function App() {
       .then((result) => {
         setHealth(result);
         setHealthOffline(false);
+        if (
+          result.access.configured &&
+          getAccessCode().length === 0 &&
+          !autoOpenedAccessRef.current
+        ) {
+          autoOpenedAccessRef.current = true;
+          setSettingsOpen(true);
+        }
       })
       .catch((error) => {
         if (!isAbortError(error)) setHealthOffline(true);
@@ -468,7 +556,12 @@ export default function App() {
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
-    settingsCloseRef.current?.focus({ preventScroll: true });
+    const frame = window.requestAnimationFrame(() => {
+      (accessLockedRef.current
+        ? accessInputRef.current
+        : settingsCloseRef.current
+      )?.focus({ preventScroll: true });
+    });
 
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -478,6 +571,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKey);
     return () => {
+      window.cancelAnimationFrame(frame);
       window.removeEventListener('keydown', handleKey);
       (settingsButtonRef.current ?? previous)?.focus({ preventScroll: true });
     };
@@ -491,6 +585,7 @@ export default function App() {
   useEffect(() => {
     return () => {
       turnAbortRef.current?.abort();
+      accessCheckAbortRef.current?.abort();
       playerRef.current?.dispose();
       void recorderRef.current?.cancel();
     };
@@ -528,8 +623,9 @@ export default function App() {
           ? 'thinking'
           : 'idle';
 
-  const pttLabel =
-    phase === 'requesting_mic'
+  const pttLabel = accessLocked
+    ? copy.mic.locked
+    : phase === 'requesting_mic'
       ? copy.mic.requesting
       : phase === 'recording'
         ? copy.mic.recording
@@ -556,18 +652,24 @@ export default function App() {
     ? copy.errors[errorCode] ?? copy.errors.generic
     : null;
   const missingConfig = health
-    ? [...health.openai.missing, ...health.azure.missing]
+    ? [
+        ...health.access.missing,
+        ...health.openai.missing,
+        ...health.azure.missing,
+      ]
     : [];
   const showSetup = health !== null && missingConfig.length > 0;
   const showOffline = healthOffline && health === null;
-  const needsAttention = showSetup || showOffline;
+  const needsAttention = showSetup || showOffline || accessLocked;
   const stageCaption =
     caption ||
-    (phase === 'recording'
-      ? copy.scene.listeningCaption
-      : !errorCode && phase === 'idle' && messages.length === 0
-        ? copy.scene.greeting
-        : null);
+    (accessLocked
+      ? copy.scene.lockedCaption
+      : phase === 'recording'
+        ? copy.scene.listeningCaption
+        : !errorCode && phase === 'idle' && messages.length === 0
+          ? copy.scene.greeting
+          : null);
 
   return (
     <div className="app">
@@ -685,7 +787,7 @@ export default function App() {
 
           <span className="ptt-label">{pttLabel}</span>
           <p className="mic-hint" id="mic-hint">
-            {copy.mic.hint}
+            {accessLocked ? copy.mic.lockedHint : copy.mic.hint}
           </p>
         </div>
       </main>
@@ -720,6 +822,68 @@ export default function App() {
             </header>
 
             <div className="settings-body">
+              <section className="settings-section">
+                <h3>{copy.settings.accessTitle}</h3>
+                <form className="access-form" onSubmit={handleAccessSubmit}>
+                  <label className="access-label" htmlFor="access-code">
+                    {copy.settings.accessLabel}
+                  </label>
+                  <div className="access-row">
+                    <input
+                      ref={accessInputRef}
+                      id="access-code"
+                      className="access-input"
+                      type="password"
+                      value={accessInput}
+                      onChange={(event) => {
+                        setAccessInput(event.target.value);
+                        if (accessError) setAccessError(null);
+                      }}
+                      placeholder={copy.settings.accessPlaceholder}
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      aria-describedby="access-hint"
+                      disabled={accessChecking}
+                    />
+                    <button
+                      type="submit"
+                      className="access-submit"
+                      disabled={
+                        accessChecking || accessInput.trim().length === 0
+                      }
+                    >
+                      {accessChecking
+                        ? copy.settings.accessChecking
+                        : copy.settings.accessSave}
+                    </button>
+                  </div>
+                </form>
+                {accessError ? (
+                  <p className="access-message is-error" role="alert">
+                    {accessError}
+                  </p>
+                ) : null}
+                {hasAccessCode ? (
+                  <div className="access-current">
+                    <span className="access-message is-ok">
+                      {copy.settings.accessActive}
+                    </span>
+                    <button
+                      type="button"
+                      className="clear-button"
+                      onClick={handleAccessClear}
+                    >
+                      <ResetIcon />
+                      <span>{copy.settings.accessClear}</span>
+                    </button>
+                  </div>
+                ) : null}
+                <p className="section-hint" id="access-hint">
+                  {copy.settings.accessHint}
+                </p>
+              </section>
+
               <section className="settings-section">
                 <h3>{copy.settings.languageTitle}</h3>
                 <div
@@ -784,6 +948,22 @@ export default function App() {
                 <h3>{copy.settings.connectionTitle}</h3>
                 {health ? (
                   <div className="service-list">
+                    <div className="service-row">
+                      <span
+                        className={`service-dot ${health.access.configured ? 'is-ok' : 'is-missing'}`}
+                        aria-hidden="true"
+                      />
+                      <span className="service-name">
+                        {copy.settings.accessServiceLabel}
+                      </span>
+                      <span
+                        className={`service-state ${health.access.configured ? 'is-ok' : 'is-missing'}`}
+                      >
+                        {health.access.configured
+                          ? copy.settings.readyLabel
+                          : copy.settings.missingServiceLabel}
+                      </span>
+                    </div>
                     <div className="service-row">
                       <span
                         className={`service-dot ${health.openai.configured ? 'is-ok' : 'is-missing'}`}

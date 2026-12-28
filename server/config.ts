@@ -9,6 +9,17 @@ function clean(value: string | undefined): string {
   return (value ?? '').trim();
 }
 
+function parsePositiveInt(
+  value: string | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  const parsed = Number.parseInt(clean(value), 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
 export function getConfig() {
   const openaiKey = clean(process.env.OPENAI_API_KEY);
   const openaiBaseUrl =
@@ -22,7 +33,10 @@ export function getConfig() {
   const voiceDe = clean(process.env.AZURE_VOICE_DE) || 'de-DE-KatjaNeural';
   const voiceNl = clean(process.env.AZURE_VOICE_NL) || 'nl-NL-FennaNeural';
 
+  const accessCode = clean(process.env.AXI_ACCESS_CODE);
+
   return {
+    access: { code: accessCode },
     openai: {
       apiKey: openaiKey,
       baseUrl: openaiBaseUrl,
@@ -39,6 +53,7 @@ export function getConfig() {
 
 export function getConfigStatus() {
   const config = getConfig();
+  const accessMissing = config.access.code ? [] : ['AXI_ACCESS_CODE'];
   const openaiMissing: string[] = [];
   const azureMissing: string[] = [];
 
@@ -47,7 +62,33 @@ export function getConfigStatus() {
   if (!config.azure.region) azureMissing.push('AZURE_SPEECH_REGION');
 
   return {
+    access: { configured: accessMissing.length === 0, missing: accessMissing },
     openai: { configured: openaiMissing.length === 0, missing: openaiMissing },
     azure: { configured: azureMissing.length === 0, missing: azureMissing },
   };
+}
+
+export function getRateLimitSettings() {
+  const windowSeconds = parsePositiveInt(
+    process.env.AXI_RATE_LIMIT_WINDOW_SECONDS,
+    600,
+    1,
+    86_400,
+  );
+  const max = parsePositiveInt(
+    process.env.AXI_RATE_LIMIT_MAX,
+    60,
+    1,
+    1_000_000,
+  );
+
+  return { max, windowSeconds, windowMs: windowSeconds * 1000 };
+}
+
+export function getTrustProxy(): boolean | number | string | undefined {
+  const value = clean(process.env.TRUST_PROXY).toLowerCase();
+  if (!value || value === 'false') return undefined;
+  if (value === 'true') return true;
+  if (/^\d+$/.test(value)) return Number.parseInt(value, 10);
+  return value;
 }

@@ -1,11 +1,11 @@
 import * as speechSdk from 'microsoft-cognitiveservices-speech-sdk';
-import { getConfig, LOCALES, type Language } from './config';
-import { AppError } from './errors';
+import { getConfig, LOCALES, type Language } from './config.js';
+import { AppError } from './errors.js';
 import {
   buildVisemeTimeline,
   type AzureVisemeEvent,
   type VisemeCue,
-} from './visemes';
+} from './visemes.js';
 
 const AZURE_TIMEOUT_MS = 45_000;
 
